@@ -1,9 +1,14 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { establishmentKey } from "../../../src/shared/establishment-key";
-import { reavaliarCartaoInteiro } from "../../../src/worker/bank/after-ingest";
+import {
+  afterIngest,
+  etapaClassificacao,
+  reavaliarCartaoInteiro,
+} from "../../../src/worker/bank/after-ingest";
 import type { BillRow, MappedTransaction } from "../../../src/worker/bank/map";
 import {
+  gravarLinhasDaFatia,
   ingestTransactions,
   upsertAccountsStmts,
   upsertBillsStmts,
@@ -12,6 +17,8 @@ import {
 import { ensureCalendar } from "../../../src/worker/cycle/calendar";
 import { createDb } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
+import { IDS_POR_MENSAGEM_DE_CLASSIFICACAO } from "../../../src/worker/sync/plan";
+import { LINHAS_POR_FATIA } from "../../../src/worker/sync/slice";
 
 // TASK-0204, B1-2 (e o item 3 da TASK-0801): a gravação não relê o cartão inteiro, e a reavaliação do cartão inteiro
 // custa uma vez por execução. Cartão com 13 faturas reais e a aberta, como na avaliação da Fable.
@@ -157,14 +164,33 @@ const recentes = (lar: Lar): MappedTransaction[] =>
     linhaCartao(lar, `[TEST] recente-${k}`, dias("2026-11-04", k % 6), -(2000 + k), `[TEST] Recente ${k}`),
   );
 
+// A composição que a fila roda (slice.ts): gravação de LINHAS_POR_FATIA linhas, classificação em trechos de
+// IDS_POR_MENSAGEM_DE_CLASSIFICACAO ids e o afterIngest sem classificar. Cada trecho relê a janela de datas.
 async function gravarEmJanelas(lar: Lar, linhas: MappedTransaction[], medidor = newMeter()): Promise<void> {
   const db = createDb(env.DB, medidor);
-  for (let i = 0; i < linhas.length; i += 200) {
-    await ingestTransactions(db, {
+  for (let i = 0; i < linhas.length; i += LINHAS_POR_FATIA) {
+    const gravado = await gravarLinhasDaFatia(db, {
       householdId: lar.householdId,
       bankItemId: lar.itemId,
-      rows: linhas.slice(i, i + 200),
+      rows: linhas.slice(i, i + LINHAS_POR_FATIA),
       now: AGORA,
+    });
+    const ids = [...gravado.insertedIds, ...gravado.updatedIds];
+    for (let de = 0; de < ids.length; de += IDS_POR_MENSAGEM_DE_CLASSIFICACAO) {
+      await etapaClassificacao(
+        db,
+        lar.householdId,
+        ids.slice(de, de + IDS_POR_MENSAGEM_DE_CLASSIFICACAO),
+        AGORA,
+      );
+    }
+    await afterIngest(db, {
+      householdId: lar.householdId,
+      bankItemId: lar.itemId,
+      insertedIds: gravado.insertedIds,
+      updatedIds: gravado.updatedIds,
+      now: AGORA,
+      classificar: false,
     });
   }
 }
@@ -220,7 +246,7 @@ describe("reavaliação do cartão inteiro (TASK-0204, B1-2: uma vez por execuç
   }, 120_000);
 });
 
-describe("importação inteira de um banco: conta e cartão, 2.000 transações em janelas de 200", () => {
+describe("importação inteira de um banco: conta e cartão, 2.000 transações, na composição da fatia da fila", () => {
   it("lê e escreve por transação dentro do medido", async () => {
     const lar = await criarLarDireto();
     const linhas: MappedTransaction[] = [];
@@ -248,9 +274,9 @@ describe("importação inteira de um banco: conta e cartão, 2.000 transações 
     // Teto de 17,5 (decisão do Opus, merge da 0303): o custo inclui a fila de categorização, por onde cada transação
     // importada também passa (TASK-0303). Medido depois do merge: 16,88.
     expect(medidor.rowsWritten / linhas.length).toBeLessThanOrEqual(17.5);
-    // Teto de 50 (decisão do Opus, merge da 0303): as leituras por transação incluem a fila de categorização, por onde cada
-    // transação importada também passa (TASK-0303). Medido depois do merge: 47,05; antes, 40,6.
-    expect(medidor.rowsRead / linhas.length).toBeLessThanOrEqual(50);
+    // Teto de 52 (decisão do Opus, TASK-0208): a cadeia da fila, com trechos de classificação, mede 50,24 com 25 ids por
+    // trecho e 51,47 com 20; antes da 0208 o teto era 50 (ingestTransactions, 48,05). Inclui a fila de categorização (0303).
+    expect(medidor.rowsRead / linhas.length).toBeLessThanOrEqual(52);
   }, 120_000);
 });
 

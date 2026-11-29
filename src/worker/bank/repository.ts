@@ -345,7 +345,7 @@ export async function gravarLinhasDaFatia(
   return { insertedIds, updatedIds, atualizadasDaExecucao };
 }
 
-// Gravação e as etapas depois dela, na ordem de sempre (afterIngest). A fatia (slice.ts) usa esta função.
+// Gravação e as etapas depois dela, na ordem de sempre (afterIngest). A fatia (slice.ts) não a usa: ela compõe gravarLinhasDaFatia, a classificação em trechos e o afterIngest em mensagens da fila; só os testes chamam esta.
 export async function ingestTransactions(
   db: Db,
   entrada: IngestInput,

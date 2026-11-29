@@ -22,12 +22,14 @@ import {
 const espiao = vi.hoisted(() => ({
   chamadas: [] as { novas: number; existentes: number; classificar: boolean | undefined }[],
   classificacoes: [] as string[][],
+  atualizadas: [] as string[][],
 }));
 vi.mock("../../../src/worker/bank/after-ingest", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../../src/worker/bank/after-ingest")>();
   return {
     ...real,
     afterIngest: async (...argumentos: Parameters<typeof real.afterIngest>) => {
+      espiao.atualizadas.push([...argumentos[1].updatedIds]);
       espiao.chamadas.push({
         novas: argumentos[1].insertedIds.length,
         existentes: argumentos[1].updatedIds.length,
@@ -351,5 +353,43 @@ describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
     await passoMuitas(runId, 3);
     expect(espiao.classificacoes).toHaveLength(1);
     expect(await cursorBruto(runId)).toMatchObject({ phase: "classificacao", pos: { classificadas: 25 } });
+  });
+});
+
+// Releitura diária: as linhas que já existem (pos.existentes) também são classificadas e vão como updatedIds na pós-gravação.
+describe("releitura diária: as linhas existentes na cadeia (TASK-0208, correção)", () => {
+  const MUITAS = pluggyFalsoEmMemoria(30);
+  const passoMuitas = (runId: string, seq: number) =>
+    runSyncSlice(AMBIENTE, { db: db(), fetch: MUITAS }, { runId, seq, tentativa: 1 }, AGORA);
+
+  it("a segunda execução diaria do dia classifica e passa à pós-gravação exatamente os ids de pos.existentes, na ordem", async () => {
+    const banco = await semearBanco();
+    const primeira = (await startRun(db(), banco.itemId, "diaria", AGORA)) as string;
+    await rodar(primeira, MUITAS);
+    expect((await execucao(primeira))?.status).toBe("ok");
+
+    const runId = (await startRun(db(), banco.itemId, "diaria", AGORA)) as string;
+    espiao.chamadas.length = 0;
+    espiao.classificacoes.length = 0;
+    espiao.atualizadas.length = 0;
+    const existentes: string[] = [];
+    let achouMaisQueUmTrecho = false;
+    let seq = 0;
+    for (let i = 0; i < 400; i++) {
+      const cursor = await cursorBruto(runId);
+      if (cursor.phase === "classificacao" && cursor.pos?.classificadas === 0) {
+        // A releitura não traz linha nova; as existentes passam de um trecho.
+        expect(cursor.pos.novas).toEqual([]);
+        expect(cursor.pos.existentes.length).toBeGreaterThan(IDS_POR_MENSAGEM_DE_CLASSIFICACAO);
+        achouMaisQueUmTrecho = true;
+        existentes.push(...cursor.pos.existentes);
+      }
+      const resultado = await passoMuitas(runId, seq);
+      if (resultado.tipo !== "continua") break;
+      seq += 1;
+    }
+    expect(achouMaisQueUmTrecho).toBe(true);
+    expect(espiao.classificacoes.flat()).toEqual(existentes);
+    expect(espiao.atualizadas.flat()).toEqual(existentes);
   });
 });
