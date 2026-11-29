@@ -49,6 +49,7 @@ const PIX = {
   origin: { institution: "[TEST] Banco", connectionLabel: "[TEST] Conexão" },
   cardWouldAccept: false,
   isCardPayment: false,
+  fixedBill: null,
   canMarkCardPayment: true,
 };
 

@@ -2,6 +2,7 @@ import { INCOME_CANDIDATE_MOVEMENTS, needsCategory, needsIncome } from "../../sh
 import { COUNTERPARTY_KEY_SQL, chaveVazia, type RuleScope } from "../../shared/rule-match";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import type { Db } from "../db/client";
+import { linkKnownPayments } from "../fixed-bills/matcher";
 import { type CandidataDeEntrada, casamentosDoExtrato, type RendaDoExtrato } from "../income/casamento-puro";
 import { classifyIncomeStmts, opcaoDoTipo } from "../income/classification";
 import { escritasDosCasamentos, SQL_RENDAS_DO_EXTRATO } from "../income/statement-match";
@@ -238,6 +239,8 @@ export async function processNewTransactions(
   if (historico.length > 0) escritas.push(markBackfillStmt(db, { householdId, transactionIds: historico }));
   if (naFila.length > 0) escritas.push(enqueuePendingStmt(db, { transactionIds: naFila, now }));
   if (escritas.length > 0) await db.$client.batch(escritas);
+  // Contas fixas (TASK-0406): os próximos pagamentos iguais, depois das regras (uma leitura e uma escrita, só com conta ativa).
+  await linkKnownPayments(db, householdId, ids, now);
 
   return { categorizedByRule: [...categorizadas], pending };
 }
