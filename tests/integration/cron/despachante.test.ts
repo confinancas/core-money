@@ -145,6 +145,7 @@ describe("despachar: leves e pesadas", () => {
       ["retomar-importacoes", false],
       ["atribuir-ciclos", false],
       ["cotacao-dolar", false],
+      ["fotografia-do-ciclo", false],
       ["agendar-sincronizacao", false],
       ["categorizacao", true],
     ]);

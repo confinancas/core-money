@@ -3,7 +3,10 @@
 // execução. As pesadas: uma por execução, porque a CPU não se mede dentro do Worker. Quem não tem trabalho cede a vez à
 // seguinte (TASK-0205, N10); o ponto de partida gira a cada execução do cron (um passo de cinco minutos).
 import { runCategorizationSlice } from "../categorization/cron";
+import { ensureCycleSnapshot } from "../cycle/snapshot";
 import type { Db } from "../db/client";
+import { createDb } from "../db/client";
+import { newMeter } from "../db/metered-d1";
 import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { agendarSincronizacao } from "../sync/daily";
@@ -27,6 +30,16 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     pesada: false,
     executar: (env, agora, db) =>
       fillPendingFxRates(env, { now: agora, fetch: (...args) => globalThis.fetch(...args), db }),
+  },
+  {
+    // Leve (TASK-0803): a fotografia do ciclo de cada lar, depois da cotação (a renda do dia já entrou).
+    nome: "fotografia-do-ciclo",
+    pesada: false,
+    async executar(env, agora, db) {
+      const banco = db ?? createDb(env.DB, newMeter());
+      const lares = await banco.$client.prepare("SELECT id FROM households").all<{ id: string }>();
+      for (const lar of lares.results ?? []) await ensureCycleSnapshot(banco, lar.id, agora);
+    },
   },
   agendarSincronizacao,
   {

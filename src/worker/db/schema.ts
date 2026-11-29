@@ -298,6 +298,8 @@ export const cycles = sqliteTable(
     pctExtras: integer("pct_extras"),
     pctGoals: integer("pct_goals"),
     pctPleasures: integer("pct_pleasures"),
+    // Previsto em reais de cada renda fixa, congelado na fotografia do ciclo seguinte (TASK-0803): { "<id>": cents }.
+    incomeSnapshotJson: text("income_snapshot_json"),
   },
   (t) => [
     primaryKey({ columns: [t.householdId, t.key] }),

@@ -1,0 +1,1 @@
+ALTER TABLE `cycles` ADD `income_snapshot_json` text;
