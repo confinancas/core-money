@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
+import { Money } from "@/components/ui/money";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import type { HouseholdDto, HouseholdResponse } from "../../../shared/household";
+import { fetchSpendTypes, type TiposDeGastoResposta } from "../../api/spend-types";
 import { ChoiceSheet, type OpcaoDeEscolha } from "../../components/settings/ChoiceSheet";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { ApiError, apiFetch } from "../../lib/api";
@@ -20,6 +22,8 @@ export function SectionCiclo() {
   const [escolhido, setEscolhido] = useState(11);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // O limite da fotografia do ciclo (TASK-0803). Sem a leitura, a linha mostra "—" como sem fotografia.
+  const [limite, setLimite] = useState<TiposDeGastoResposta | null>(null);
   const travado = useRef(false);
 
   const carregar = useCallback(async () => {
@@ -34,6 +38,7 @@ export function SectionCiclo() {
 
   useEffect(() => {
     void carregar();
+    fetchSpendTypes().then(setLimite, () => setLimite(null));
   }, [carregar]);
 
   if (lar === null) {
@@ -86,10 +91,21 @@ export function SectionCiclo() {
           valor={`Dia ${lar.cycleStartDay}`}
           aoAbrir={abrirEscolha}
         />
-        {/* Encaixe: o valor do limite entra nesta linha pela TASK-0803. */}
         <SettingsRow
           titulo="Limite de gasto do ciclo"
-          subtitulo="Calculado sozinho no início de cada ciclo"
+          subtitulo={
+            limite?.currentLimit && limite.base
+              ? `Automática · ${limite.currentLimit.pct}% da renda de ${limite.base.label}`
+              : "Automática · entra no começo do ciclo"
+          }
+          valor={
+            limite?.currentLimit ? (
+              <Money cents={limite.currentLimit.spendLimitCents} sensitive={false} />
+            ) : (
+              "—"
+            )
+          }
+          para="/configuracoes/tipos-de-gasto"
         />
       </Card>
 
