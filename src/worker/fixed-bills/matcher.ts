@@ -35,6 +35,7 @@ const leituraDoEscopo = (
     AND t.amount_cents < 0 AND t.fixed_bill_id IS NULL AND t.movement IN ${listaDeMovimentos(escopo)}
   JOIN fixed_bills AS b ON b.household_id = t.household_id AND b.archived_at IS NULL
     AND b.match_scope = '${escopo}' AND b.match_value = ${chaveDoEscopo(escopo)}
+    AND ((t.movement = 'compra') = (b.payment_method = 'cartao'))
   LEFT JOIN categories AS c ON c.id = b.category_id AND c.household_id = t.household_id AND c.archived_at IS NULL
   LEFT JOIN cycles AS k ON k.household_id = t.household_id AND k.key = t.cycle_key
   WHERE EXISTS (SELECT 1 FROM fixed_bills AS x WHERE x.household_id = ? AND x.archived_at IS NULL AND x.match_value IS NOT NULL)`;
@@ -108,6 +109,11 @@ export async function linkKnownPayments(
         linhas.map((l) => l.id),
         householdId,
         [billId],
+        // Só vale se a transação continua sem conta e a conta continua ativa (outra pessoa pode ter mexido desde a leitura).
+        {
+          sql: " AND fixed_bill_id IS NULL AND EXISTS (SELECT 1 FROM fixed_bills WHERE id = ? AND household_id = ? AND archived_at IS NULL)",
+          params: [billId, householdId],
+        },
       ),
     );
     const aceitam = linhas.filter(aceitaDaConta);
@@ -121,6 +127,7 @@ export async function linkKnownPayments(
             by: "regra",
             ruleId: null,
             now,
+            onlyIfFixedBillId: billId,
           }),
         );
         categorizadas.push(linha.id);
@@ -137,7 +144,10 @@ export async function linkKnownPayments(
           comTipo.map((l) => l.id),
           householdId,
           [tipo],
-          { sql: " AND NOT (card_id IS NOT NULL AND ? IN ('metas', 'investimentos'))", params: [tipo] },
+          {
+            sql: " AND fixed_bill_id = ? AND NOT (card_id IS NOT NULL AND ? IN ('metas', 'investimentos'))",
+            params: [billId, tipo],
+          },
         ),
       );
     }
@@ -171,7 +181,7 @@ export async function linkKnownPayments(
         .prepare(
           `UPDATE fixed_bills SET amount_cents = COALESCE((SELECT -t.amount_cents FROM transactions AS t
                WHERE t.household_id = ? AND t.fixed_bill_id = ? AND t.hidden = 0 AND t.removed_at IS NULL AND t.amount_cents < 0
-               ORDER BY t.local_date DESC, t.id DESC LIMIT 1), amount_cents) WHERE id = ? AND household_id = ?`,
+               ORDER BY t.local_date DESC, t.id DESC LIMIT 1), amount_cents) WHERE id = ? AND household_id = ? AND archived_at IS NULL`,
         )
         .bind(householdId, billId, billId, householdId),
     );
@@ -180,8 +190,11 @@ export async function linkKnownPayments(
   if (categorizadas.length > 0) {
     escritas.push(
       db.$client
-        .prepare("DELETE FROM categorization_queue WHERE transaction_id IN (SELECT value FROM json_each(?))")
-        .bind(JSON.stringify(categorizadas)),
+        .prepare(
+          `DELETE FROM categorization_queue WHERE transaction_id IN (SELECT t.id FROM json_each(?) AS j
+             CROSS JOIN transactions AS t ON t.id = j.value AND t.household_id = ? AND t.category_id IS NOT NULL)`,
+        )
+        .bind(JSON.stringify(categorizadas), householdId),
     );
   }
   await db.$client.batch(escritas);

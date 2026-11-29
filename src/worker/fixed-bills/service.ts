@@ -138,7 +138,10 @@ export function upsertPaidOccurrencesStmt(
        SELECT lower(hex(randomblob(16))), json_extract(j.value, '$.b'), json_extract(j.value, '$.k'),
          json_extract(j.value, '$.d'), json_extract(j.value, '$.e'), json_extract(j.value, '$.t'),
          json_extract(j.value, '$.o'), 'paga'
-       FROM json_each(?) AS j WHERE 1
+       FROM json_each(?) AS j
+       WHERE EXISTS (SELECT 1 FROM transactions AS t WHERE t.id = json_extract(j.value, '$.t')
+           AND t.fixed_bill_id = json_extract(j.value, '$.b'))
+         AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = json_extract(j.value, '$.b') AND b.archived_at IS NULL)
        ON CONFLICT (fixed_bill_id, cycle_key) DO UPDATE SET status = 'paga',
          paid_transaction_id = CASE WHEN fixed_bill_occurrences.paid_on IS NOT NULL AND fixed_bill_occurrences.status = 'paga'
            AND fixed_bill_occurrences.paid_on > excluded.paid_on THEN fixed_bill_occurrences.paid_transaction_id ELSE excluded.paid_transaction_id END,
@@ -206,31 +209,36 @@ export async function ensureOccurrences(db: Db, householdId: string, ciclo: Cicl
   );
 }
 
-// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito".
-export async function setOccurrencePaid(db: Db, occurrenceId: string, paidOn: string): Promise<void> {
+// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma conta do lar.
+export async function setOccurrencePaid(
+  db: Db,
+  householdId: string,
+  occurrenceId: string,
+  paidOn: string,
+): Promise<void> {
   await db.$client
     .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ?, paid_transaction_id = NULL WHERE id = ?",
+      "UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ?, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
     )
-    .bind(paidOn, occurrenceId)
+    .bind(paidOn, occurrenceId, householdId)
     .run();
 }
 
-export async function setOccurrencePending(db: Db, occurrenceId: string): Promise<void> {
+export async function setOccurrencePending(db: Db, householdId: string, occurrenceId: string): Promise<void> {
   await db.$client
     .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL WHERE id = ?",
+      "UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
     )
-    .bind(occurrenceId)
+    .bind(occurrenceId, householdId)
     .run();
 }
 
-export async function setOccurrenceSkipped(db: Db, occurrenceId: string): Promise<void> {
+export async function setOccurrenceSkipped(db: Db, householdId: string, occurrenceId: string): Promise<void> {
   await db.$client
     .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL, paid_transaction_id = NULL WHERE id = ?",
+      "UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
     )
-    .bind(occurrenceId)
+    .bind(occurrenceId, householdId)
     .run();
 }
 
@@ -576,18 +584,25 @@ export async function setTransactionFixedBill(
 
   const billId = existente?.id ?? crypto.randomUUID();
   const conta = existente ?? null;
-  // Trocar de conta: a conta de antes sai. Se ela nasceu de marcar este pagamento, vira esta (as transações dela passam
-  // para a nova, e ela é arquivada); se é uma conta à mão, só este pagamento deixa de ser dela.
+  // Trocar de conta: a conta de antes sai. Se ela nasceu de marcar e tem a chave deste pagamento, vira esta (as
+  // transações dela passam para a nova, e ela é arquivada); em qualquer outro caso, só este pagamento deixa de ser dela.
   const contaAnterior =
     linha.fixed_bill_id !== null && linha.fixed_bill_id !== billId ? linha.fixed_bill_id : null;
   const anteriorLida =
     contaAnterior === null
       ? null
       : await db.$client
-          .prepare("SELECT source FROM fixed_bills WHERE id = ? AND household_id = ?")
+          .prepare(
+            "SELECT source, match_scope, match_value FROM fixed_bills WHERE id = ? AND household_id = ?",
+          )
           .bind(contaAnterior, householdId)
-          .first<{ source: string }>();
-  const fundeAnterior = contaAnterior !== null && anteriorLida?.source === "marcada";
+          .first<{ source: string; match_scope: string | null; match_value: string | null }>();
+  const fundeAnterior =
+    contaAnterior !== null &&
+    alvo.value !== null &&
+    anteriorLida?.source === "marcada" &&
+    anteriorLida?.match_scope === alvo.scope &&
+    anteriorLida?.match_value === alvo.value;
   const diaDoVencimento = conta === null ? molde.dueDay : conta.due_day;
   const calendario = (calendarioLido?.results ?? []) as { key: string; starts_on: string; ends_on: string }[];
   const ciclos: Ciclo[] = calendario.map((c) => ({ key: c.key, startsOn: c.starts_on, endsOn: c.ends_on }));
@@ -599,9 +614,11 @@ export async function setTransactionFixedBill(
   // Os iguais: as outras saídas da mesma chave, sem conta (o histórico entra: o mês passado já conta na previsão).
   const temChave = alvo.value !== null;
   const iguais = temChave
-    ? `(t.fixed_bill_id IS NULL AND ${chaveDoEscopo(alvo.scope)} = ? AND t.movement IN ${listaDeMovimentos(alvo.scope)} AND t.amount_cents < 0 AND ${COUNTS_SQL})`
+    ? `(t.fixed_bill_id IS NULL AND ${chaveDoEscopo(alvo.scope)} = ? AND t.movement IN ${listaDeMovimentos(alvo.scope)} AND ((t.movement = 'compra') = ?) AND t.amount_cents < 0 AND ${COUNTS_SQL})`
     : "0";
-  const parametrosDosIguais = temChave ? [alvo.value] : [];
+  // A mesma regra da forma de pagamento do PUT: compra de cartão só entra em conta de cartão, e as saídas de conta, nas outras.
+  const contaDeCartao = (conta?.payment_method ?? molde.paymentMethod) === "cartao";
+  const parametrosDosIguais = temChave ? [alvo.value, contaDeCartao ? 1 : 0] : [];
   const universo = `t.household_id = ? AND t.amount_cents < 0 AND ${COUNTS_SQL} AND (t.fixed_bill_id = ? OR t.fixed_bill_id = ? OR t.id = ? OR ${iguais})`;
   const parametrosDoUniverso = [
     householdId,

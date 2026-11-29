@@ -4,10 +4,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../../src/worker/app";
 import { processNewTransactions } from "../../../src/worker/categorization/pipeline";
 import { assignCycleKeys, ensureCalendar } from "../../../src/worker/cycle/calendar";
-import { createDb } from "../../../src/worker/db/client";
+import { createDb, type Db } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
 import type { AppEnv } from "../../../src/worker/env";
-import { ensureOccurrences } from "../../../src/worker/fixed-bills/service";
+import { linkKnownPayments } from "../../../src/worker/fixed-bills/matcher";
+import {
+  ensureOccurrences,
+  setOccurrencePaid,
+  setOccurrencePending,
+  setOccurrenceSkipped,
+} from "../../../src/worker/fixed-bills/service";
 import { aquecerOPortao, callApi, semearPronto } from "../helpers/app";
 import {
   AGORA,
@@ -973,5 +979,358 @@ describe("trocar de conta e outras guardas (revisão independente)", () => {
       paid_transaction_id: recente,
       paid_on: "2026-10-25",
     });
+  });
+});
+
+// Rodada 2 (avaliação da Fable): a troca de conta, a guarda do matcher, a forma de pagamento nos três caminhos, o
+// pagamento de cartão que tira a conta, e os testes que seguram o isolamento, a previsão e as três funções de ocorrência.
+
+// Um Db cujo $client roda um gancho logo depois da leitura do matcher (a janela entre a leitura e a escrita).
+function dbComGancho(depoisDaLeitura: () => Promise<void>): Db {
+  const real = env.DB;
+  const falso = {
+    prepare: (sql: string) => {
+      const comando = real.prepare(sql);
+      if (!sql.includes("UNION ALL") || !sql.includes("json_each")) return comando;
+      return {
+        bind: (...argumentos: unknown[]) => {
+          const ligado = comando.bind(...argumentos);
+          return {
+            all: async () => {
+              const resultado = await ligado.all();
+              await depoisDaLeitura();
+              return resultado;
+            },
+          };
+        },
+      } as unknown as D1PreparedStatement;
+    },
+    batch: (comandos: D1PreparedStatement[]) => real.batch(comandos),
+  };
+  return { $client: falso } as unknown as Db;
+}
+
+const idDaMarca = async (
+  lar: Pick<Lar, "householdId" | "memberId">,
+  tx: string,
+  corpo: unknown = { fixedBillId: "nova" },
+) => ((await (await marcar(lar, tx, corpo)).json()) as { fixedBill: { id: string } }).fixedBill.id;
+
+describe("rodada 2: trocar de conta só funde com a mesma chave", () => {
+  it("achado 1: trocar o segundo boleto da conta para 'Nova conta fixa' não engole a conta de outro texto", async () => {
+    const lar = await criarLar();
+    const setembro = await saida(lar, { descricao: "[TEST] PAGTO CLARO", localDate: "2026-09-20" });
+    const outubro = await saida(lar, { descricao: "[TEST] PAGTO CLARO", localDate: "2026-10-20" });
+    const segundo = await saida(lar, { descricao: "[TEST] CLARO FIXO S/A", localDate: "2026-10-25" });
+    const b1 = await idDaMarca(lar, outubro);
+    await marcar(lar, segundo, { fixedBillId: b1 });
+    expect(await ligada(segundo)).toBe(b1);
+    // Pela tela: "Trocar" -> "Nova conta fixa".
+    const b2 = await idDaMarca(lar, segundo);
+    expect(b2).not.toBe(b1);
+    const todas = await contas(lar);
+    expect(todas.find((c) => c.id === b1)).toMatchObject({
+      archived_at: null,
+      match_value: "[TEST] PAGTO CLARO",
+    });
+    expect(await ligada(setembro)).toBe(b1);
+    expect(await ligada(outubro)).toBe(b1);
+    expect(await ligada(segundo)).toBe(b2);
+    const porCiclo = Object.fromEntries((await ocorrencias(b1)).map((o) => [o.cycle_key, o]));
+    expect(porCiclo["2026-09"]).toMatchObject({ status: "paga", paid_transaction_id: setembro });
+    expect(porCiclo["2026-10"]).toMatchObject({ status: "paga", paid_transaction_id: outubro });
+    // O próximo "PAGTO CLARO" continua reconhecido.
+    const proximo = await saida(lar, { descricao: "[TEST] PAGTO CLARO", localDate: "2026-10-28" });
+    await processNewTransactions(db(), lar.householdId, [proximo], AGORA);
+    expect(await ligada(proximo)).toBe(b1);
+  });
+});
+
+describe("rodada 2: a escrita do matcher confere de novo", () => {
+  it("achado 2a: 'Deixar de ser' entre a leitura e a escrita não deixa a transação numa conta arquivada", async () => {
+    const lar = await criarLar();
+    const categoryId = categoriaDoLar(lar, "casa-contas");
+    const primeira = await saida(lar, {
+      descricao: "[TEST] PAGTO GANCHO",
+      categoryId,
+      spendType: "fixos",
+      spendTypeSource: "categoria",
+    });
+    const id = await idDaMarca(lar, primeira);
+    const nova = await saida(lar, {
+      descricao: "[TEST] PAGTO GANCHO",
+      amountCents: -99999,
+      localDate: "2026-10-28",
+    });
+    const antes = (await contas(lar))[0]?.amount_cents;
+    await linkKnownPayments(
+      dbComGancho(async () => {
+        await env.DB.prepare("UPDATE fixed_bills SET archived_at = ? WHERE id = ?").bind(AGORA, id).run();
+      }),
+      lar.householdId,
+      [nova],
+      AGORA,
+    );
+    expect(await ligada(nova)).toBeNull();
+    expect(
+      await contar(
+        "SELECT COUNT(*) AS total FROM fixed_bill_occurrences WHERE paid_transaction_id = ?",
+        nova,
+      ),
+    ).toBe(0);
+    expect(await lerTransacao(nova)).toMatchObject({ category_id: null });
+    expect((await contas(lar))[0]?.amount_cents).toBe(antes);
+  });
+
+  it("achado 2b: se a pessoa liga a transação a outra conta nesse intervalo, o matcher não sobrescreve", async () => {
+    const lar = await criarLar();
+    const categoryId = categoriaDoLar(lar, "casa-contas");
+    const primeira = await saida(lar, {
+      descricao: "[TEST] PAGTO GANCHO2",
+      categoryId,
+      spendType: "fixos",
+      spendTypeSource: "categoria",
+    });
+    const id = await idDaMarca(lar, primeira);
+    const outra = (
+      (await (
+        await callApi(appDoLar(lar), "POST", "/api/fixed-bills", { ...corpoDaConta, name: "Outra" })
+      ).json()) as {
+        fixedBill: { id: string };
+      }
+    ).fixedBill.id;
+    const nova = await saida(lar, {
+      descricao: "[TEST] PAGTO GANCHO2",
+      amountCents: -88888,
+      localDate: "2026-10-28",
+    });
+    const antes = (await contas(lar)).find((c) => c.id === id)?.amount_cents;
+    await linkKnownPayments(
+      dbComGancho(async () => {
+        await env.DB.prepare("UPDATE transactions SET fixed_bill_id = ? WHERE id = ?")
+          .bind(outra, nova)
+          .run();
+      }),
+      lar.householdId,
+      [nova],
+      AGORA,
+    );
+    expect(await ligada(nova)).toBe(outra);
+    expect(
+      await contar(
+        "SELECT COUNT(*) AS total FROM fixed_bill_occurrences WHERE paid_transaction_id = ?",
+        nova,
+      ),
+    ).toBe(0);
+    expect((await ocorrencias(id)).every((o) => o.paid_transaction_id !== nova)).toBe(true);
+    expect(await lerTransacao(nova)).toMatchObject({ category_id: null });
+    expect((await contas(lar)).find((c) => c.id === id)?.amount_cents).toBe(antes);
+  });
+});
+
+describe("rodada 2: testes que seguram o que dizem", () => {
+  it("achado 3a: a lista dos pagamentos não traz o pagamento de outro lar que tem calendário e o mesmo ciclo", async () => {
+    const lar = await criarLar();
+    const outro = await segundoLar();
+    const meu = await saida(lar, { descricao: "[TEST] MEU BOLETO", localDate: "2026-11-02" });
+    const dele = await saida(outro, { descricao: "[TEST] BOLETO DO OUTRO", localDate: "2026-11-03" });
+    const minha = (await (await callApi(appDoLar(lar), "GET", "/api/cycle/payments")).json()) as {
+      items: { transactionId: string }[];
+    };
+    expect(minha.items.map((i) => i.transactionId)).toEqual([meu]);
+    const dele2 = (await (await callApi(appDoLar(outro), "GET", "/api/cycle/payments")).json()) as {
+      items: { transactionId: string }[];
+    };
+    expect(dele2.items.map((i) => i.transactionId)).toEqual([dele]);
+  });
+
+  it("achado 3b: o matcher não liga a transação a uma conta de outro lar com a mesma chave", async () => {
+    const lar = await criarLar();
+    const outro = await segundoLar();
+    await marcar(lar, await saida(lar, { descricao: "[TEST] PAGTO PROPRIO" }));
+    const deOutro = await saida(outro, { descricao: "[TEST] PAGTO COMUM" });
+    const contaDoOutro = await idDaMarca(outro, deOutro);
+    const minha = await saida(lar, { descricao: "[TEST] PAGTO COMUM", localDate: "2026-10-28" });
+    await processNewTransactions(db(), lar.householdId, [minha], AGORA);
+    expect(await ligada(minha)).toBeNull();
+    expect(await ligada(deOutro)).toBe(contaDoOutro);
+  });
+
+  it("achado 3c: marcar não liga os iguais de outro lar que tem a mesma chave", async () => {
+    const lar = await criarLar();
+    const outro = await segundoLar();
+    const meu = await saida(lar, { descricao: "[TEST] PAGTO IGUAL2" });
+    const dele = await saida(outro, { descricao: "[TEST] PAGTO IGUAL2", localDate: "2026-10-05" });
+    const resposta = (await (await marcar(lar, meu)).json()) as { alsoLinked: number };
+    expect(resposta.alsoLinked).toBe(0);
+    expect(await ligada(dele)).toBeNull();
+  });
+
+  it("achado 3d: ensureOccurrences cria já paga a ocorrência de um ciclo que tem pagamento ligado", async () => {
+    const lar = await criarLar();
+    const tx = await saida(lar, { descricao: "[TEST] PAGTO NASCE", localDate: "2026-10-20" });
+    const id = await idDaMarca(lar, tx);
+    await env.DB.prepare("DELETE FROM fixed_bill_occurrences WHERE fixed_bill_id = ?").bind(id).run();
+    await ensureOccurrences(db(), lar.householdId, {
+      key: "2026-10",
+      startsOn: "2026-10-11",
+      endsOn: "2026-11-10",
+    });
+    expect(await ocorrencias(id)).toMatchObject([
+      { cycle_key: "2026-10", status: "paga", paid_transaction_id: tx, paid_on: "2026-10-20" },
+    ]);
+  });
+
+  it("achado 3e: a conta marcada leva a categoria e o tipo da transação", async () => {
+    const lar = await criarLar();
+    const categoryId = categoriaDoLar(lar, "casa-contas");
+    const tx = await saida(lar, {
+      descricao: "[TEST] PAGTO CATEGORIA",
+      categoryId,
+      spendType: "conforto",
+      spendTypeSource: "escolhido",
+    });
+    await marcar(lar, tx);
+    const [linha] = (
+      await env.DB.prepare("SELECT category_id, spend_type FROM fixed_bills WHERE household_id = ?")
+        .bind(lar.householdId)
+        .all()
+    ).results as { category_id: string | null; spend_type: string | null }[];
+    expect(linha).toEqual({ category_id: categoryId, spend_type: "conforto" });
+  });
+
+  it("achado 3f: ao marcar, a previsão da pendente do ciclo atual é refeita com o que foi pago no ciclo anterior", async () => {
+    const lar = await criarLar();
+    const energia = (
+      (await (
+        await callApi(appDoLar(lar), "POST", "/api/fixed-bills", {
+          ...corpoDaConta,
+          name: "Energia",
+          paymentMethod: "debito",
+          amountCents: 10000,
+        })
+      ).json()) as { fixedBill: { id: string } }
+    ).fixedBill.id;
+    expect((await ocorrencias(energia))[0]).toMatchObject({ status: "pendente", expected_cents: 10000 });
+    const anterior = await saida(lar, {
+      descricao: "[TEST] DEB PREVISAO",
+      movement: "debito",
+      amountCents: -25000,
+      localDate: "2026-09-20",
+    });
+    await marcar(lar, anterior, { fixedBillId: energia });
+    expect((await ocorrencias(energia)).find((o) => o.cycle_key === "2026-10")).toMatchObject({
+      status: "pendente",
+      expected_cents: 25000,
+    });
+  });
+
+  it("achado 3g/4: setOccurrencePaid, Pending e Skipped mudam a ocorrência do lar, e só dela", async () => {
+    const lar = await criarLar();
+    const outro = await segundoLar();
+    const id = (
+      (await (await callApi(appDoLar(lar), "POST", "/api/fixed-bills", corpoDaConta)).json()) as {
+        fixedBill: { id: string };
+      }
+    ).fixedBill.id;
+    const ocorrencia = (
+      await env.DB.prepare("SELECT id FROM fixed_bill_occurrences WHERE fixed_bill_id = ?")
+        .bind(id)
+        .first<{ id: string }>()
+    )?.id as string;
+    const le = async () =>
+      env.DB.prepare("SELECT status, paid_on, paid_transaction_id FROM fixed_bill_occurrences WHERE id = ?")
+        .bind(ocorrencia)
+        .first();
+
+    await setOccurrencePaid(db(), lar.householdId, ocorrencia, "2026-10-18");
+    expect(await le()).toEqual({ status: "paga", paid_on: "2026-10-18", paid_transaction_id: null });
+    await setOccurrenceSkipped(db(), lar.householdId, ocorrencia);
+    expect(await le()).toEqual({ status: "dispensada", paid_on: null, paid_transaction_id: null });
+    await setOccurrencePending(db(), lar.householdId, ocorrencia);
+    expect(await le()).toEqual({ status: "pendente", paid_on: null, paid_transaction_id: null });
+
+    // Outro lar não mexe na ocorrência.
+    await setOccurrencePaid(db(), outro.householdId, ocorrencia, "2026-10-19");
+    await setOccurrenceSkipped(db(), outro.householdId, ocorrencia);
+    expect(await le()).toEqual({ status: "pendente", paid_on: null, paid_transaction_id: null });
+    await setOccurrencePaid(db(), lar.householdId, ocorrencia, "2026-10-18");
+    await setOccurrencePending(db(), outro.householdId, ocorrencia);
+    expect(await le()).toMatchObject({ status: "paga" });
+  });
+});
+
+describe("rodada 2: pagamento de cartão tira a transação da conta fixa", () => {
+  it("achado 5: virar 'É pagamento de cartão' devolve a ocorrência a pendente e tira a transação da conta", async () => {
+    const lar = await criarLar();
+    const tx = await saida(lar, { descricao: "[TEST] PAGTO VIRA FATURA" });
+    const id = await idDaMarca(lar, tx);
+    expect((await ocorrencias(id)).find((o) => o.cycle_key === "2026-10")?.status).toBe("paga");
+    const resposta = await callApi(appDoLar(lar), "PUT", `/api/transactions/${tx}/card-payment`, {
+      isCardPayment: true,
+    });
+    expect(resposta.status).toBe(200);
+    expect(await ligada(tx)).toBeNull();
+    expect((await ocorrencias(id)).find((o) => o.cycle_key === "2026-10")).toMatchObject({
+      status: "pendente",
+      paid_transaction_id: null,
+      paid_on: null,
+    });
+  });
+});
+
+describe("rodada 2: a mesma regra de forma de pagamento nos três caminhos", () => {
+  it("achado 6: conta de cartão não liga débito de conta, nem pelos iguais nem pelo matcher; o PUT segue com o 422", async () => {
+    const lar = await criarLar();
+    const debitoAntigo = await saida(lar, {
+      descricao: "[TEST] ACADEMIA X",
+      movement: "debito",
+      localDate: "2026-09-20",
+    });
+    const compra = await saida(lar, {
+      descricao: "[TEST] ACADEMIA X",
+      na: "cartao",
+      movement: "compra",
+      amountCents: -9900,
+      localDate: "2026-10-05",
+    });
+    const id = await idDaMarca(lar, compra);
+    // Os iguais: o débito antigo (mesma chave) não entra na conta de cartão.
+    expect(await ligada(debitoAntigo)).toBeNull();
+    // O matcher: o débito novo também não.
+    const debitoNovo = await saida(lar, {
+      descricao: "[TEST] ACADEMIA X",
+      movement: "debito",
+      localDate: "2026-10-28",
+    });
+    await processNewTransactions(db(), lar.householdId, [debitoNovo], AGORA);
+    expect(await ligada(debitoNovo)).toBeNull();
+    // A compra de cartão seguinte entra.
+    const compraNova = await saida(lar, {
+      descricao: "[TEST] ACADEMIA X",
+      na: "cartao",
+      movement: "compra",
+      amountCents: -9900,
+      localDate: "2026-10-29",
+    });
+    await processNewTransactions(db(), lar.householdId, [compraNova], AGORA);
+    expect(await ligada(compraNova)).toBe(id);
+    // O PUT com o id: 422.
+    const resposta = await marcar(lar, debitoNovo, { fixedBillId: id });
+    expect(resposta.status).toBe(422);
+    // E o contrário: conta de débito não leva a compra de cartão dos iguais.
+    const debito = await saida(lar, {
+      descricao: "[TEST] SEGURO Y",
+      movement: "debito",
+      localDate: "2026-10-06",
+    });
+    const compraIgual = await saida(lar, {
+      descricao: "[TEST] SEGURO Y",
+      na: "cartao",
+      movement: "compra",
+      localDate: "2026-09-06",
+    });
+    await marcar(lar, debito);
+    expect(await ligada(compraIgual)).toBeNull();
   });
 });

@@ -156,12 +156,18 @@ export function setTransactionCategoryStmt(
     by: string;
     ruleId: string | null;
     now: string;
+    // Só grava se a transação continua ligada a esta conta fixa (TASK-0406: o gancho do pipeline lê e depois escreve).
+    onlyIfFixedBillId?: string;
   },
 ): D1PreparedStatement {
   const tipo = tipoPelaCategoria(entrada.categoryId, true);
   const sets = ["category_id = ?", ...tipo.sets, "categorized_at = ?", "categorized_by = ?", "rule_id = ?"];
   return db.$client
-    .prepare(`UPDATE transactions AS t SET ${sets.join(", ")} WHERE t.id = ? AND t.household_id = ?`)
+    .prepare(
+      `UPDATE transactions AS t SET ${sets.join(", ")} WHERE t.id = ? AND t.household_id = ?${
+        entrada.onlyIfFixedBillId === undefined ? "" : " AND t.fixed_bill_id = ?"
+      }`,
+    )
     .bind(
       entrada.categoryId,
       ...tipo.params,
@@ -170,6 +176,7 @@ export function setTransactionCategoryStmt(
       entrada.ruleId,
       entrada.transactionId,
       entrada.householdId,
+      ...(entrada.onlyIfFixedBillId === undefined ? [] : [entrada.onlyIfFixedBillId]),
     );
 }
 
