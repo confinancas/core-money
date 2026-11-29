@@ -11,8 +11,13 @@ import { getSession } from "../household/context";
 import { apiError } from "../http/errors";
 import { type ContextoDeConexao, clientForConnection, nomeDaChave } from "../pluggy/connections";
 import { encryptSecret } from "../security/crypto";
-import { atingiuOTeto, escritasDeHoje } from "../sync/orcamento";
-import { lerCursor, type SyncAccount, type SyncCursor } from "../sync/plan";
+import { leituraDoTeto, pausaPeloTeto } from "../sync/orcamento";
+import {
+  IDS_POR_MENSAGEM_DE_CLASSIFICACAO,
+  lerCursor,
+  type SyncAccount,
+  type SyncCursor,
+} from "../sync/plan";
 import { type LinhaDaExecucao, lerExecucao, startRun } from "../sync/runs";
 import { faturasReaisDoCartao, runSyncSlice } from "../sync/slice";
 import { pluggyFalsoEmMemoria } from "./pluggy-fake-fetch";
@@ -219,7 +224,7 @@ export function registrarEtapasDeMedicao(rotas: Hono<AppEnv>): void {
 
   rotas.post("/sync-slice/cabecalho", (c) =>
     etapaDaCadeia(c, "cabecalho", async (ctx) => {
-      const teto = atingiuOTeto(await escritasDeHoje(ctx.db.$client, ctx.agora));
+      const teto = pausaPeloTeto(await leituraDoTeto(ctx.db.$client, ctx.householdId, ctx.agora));
       await clientForConnection(contextoDeConexao(ctx), ctx.linha.connection_id);
       return { fase: ctx.cursor.phase, seq: ctx.cursor.seq, tetoAtingido: teto };
     }),
@@ -257,7 +262,11 @@ export function registrarEtapasDeMedicao(rotas: Hono<AppEnv>): void {
 
   rotas.post("/sync-slice/classificacao", (c) =>
     etapaDaCadeia(c, "classificacao", async (ctx) => {
-      const ids = await idsDoItem(ctx.db, ctx.linha.bank_item_id);
+      // Uma mensagem real de classificação: os primeiros IDS_POR_MENSAGEM_DE_CLASSIFICACAO ids da fatia.
+      const ids = (await idsDoItem(ctx.db, ctx.linha.bank_item_id)).slice(
+        0,
+        IDS_POR_MENSAGEM_DE_CLASSIFICACAO,
+      );
       await (await aposIngest()).etapaClassificacao(ctx.db, ctx.householdId, ids, ctx.agora.toISOString());
       return { ids: ids.length };
     }),
@@ -287,31 +296,32 @@ export function registrarEtapasDeMedicao(rotas: Hono<AppEnv>): void {
     }),
   );
 
-  // As duas mensagens reais da fila (TASK-0208), cada uma inteira, sobre o run preparado: a de gravação é a seq 2 (fase
-  // transacoes) e a pós-gravação é a seq 3 (fase pos_gravacao). Repetida, a fila já andou: 409.
-  const mensagemInteira =
-    (nome: "completa-gravacao" | "completa-pos", seq: number) =>
-    async (c: Context<AppEnv>): Promise<Response> => {
-      const corpo = await lerCorpo(c);
-      if (corpo === null) return apiError(c, 400, "validacao", "Rodada e linhas (1 a 200) obrigatórias.");
-      const db = c.var.db;
-      const runId = await achaRun(db, chaveDaRodada(corpo));
-      if (runId === null) return apiError(c, 404, "preparo_ausente", "Rode o preparo desta rodada antes.");
-      const linha = await lerExecucao(db, runId);
-      const andamento = linha === null ? -1 : lerCursor(linha.cursor_json).seq;
-      if (andamento < seq) {
-        return apiError(c, 409, "mensagem_anterior_ausente", "Rode a mensagem anterior desta rodada antes.");
-      }
-      const resultado = await runSyncSlice(
-        c.env,
-        { db, fetch: pluggyFalsoEmMemoria(corpo.rows) },
-        { runId, seq, tentativa: 1 },
-        new Date().toISOString(),
-      );
-      if (resultado.tipo === "pulou")
-        return apiError(c, 409, "etapa_ja_rodou", "Esta mensagem já rodou nesta rodada.");
-      return c.json({ etapa: nome, rodada: corpo.rodada, tipo: resultado.tipo }, 200);
-    };
-  rotas.post("/sync-slice/completa-gravacao", mensagemInteira("completa-gravacao", 2));
-  rotas.post("/sync-slice/completa-pos", mensagemInteira("completa-pos", 3));
+  // As mensagens reais da fila (TASK-0208), cada uma inteira, sobre o run preparado, pelo seq da mensagem: com 100 linhas
+  // por fatia, a de gravação é a seq 2 (fase transacoes), as de classificação as seq 3 a 6 (fase classificacao, 25 ids
+  // cada) e a pós-gravação a seq 7 (fase pos_gravacao); a segunda fatia de 100 linhas segue em 8 a 13. Repetida, a fila
+  // já andou: 409. A resposta diz a fase que a mensagem rodou.
+  rotas.post("/sync-slice/mensagem/:seq", async (c) => {
+    const seq = Number(c.req.param("seq"));
+    if (!Number.isInteger(seq) || seq < 2)
+      return apiError(c, 400, "validacao", "Seq da mensagem inválido (2 ou mais).");
+    const corpo = await lerCorpo(c);
+    if (corpo === null) return apiError(c, 400, "validacao", "Rodada e linhas (1 a 200) obrigatórias.");
+    const db = c.var.db;
+    const runId = await achaRun(db, chaveDaRodada(corpo));
+    if (runId === null) return apiError(c, 404, "preparo_ausente", "Rode o preparo desta rodada antes.");
+    const linha = await lerExecucao(db, runId);
+    const cursor = linha === null ? null : lerCursor(linha.cursor_json);
+    if (cursor === null || cursor.seq < seq) {
+      return apiError(c, 409, "mensagem_anterior_ausente", "Rode a mensagem anterior desta rodada antes.");
+    }
+    const resultado = await runSyncSlice(
+      c.env,
+      { db, fetch: pluggyFalsoEmMemoria(corpo.rows) },
+      { runId, seq, tentativa: 1 },
+      new Date().toISOString(),
+    );
+    if (resultado.tipo === "pulou")
+      return apiError(c, 409, "etapa_ja_rodou", "Esta mensagem já rodou nesta rodada.");
+    return c.json({ rodada: corpo.rodada, seq, fase: cursor.phase, tipo: resultado.tipo }, 200);
+  });
 }

@@ -7,6 +7,7 @@ import {
 } from "../../../src/worker/bank/classify";
 import { createDb } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
+import { IDS_POR_MENSAGEM_DE_CLASSIFICACAO } from "../../../src/worker/sync/plan";
 import { AGORA, criarLar, HOJE, inserirTransacao, type Lar } from "../helpers/regras";
 
 // TASK-0208, fase 2b: a classificação lê só os candidatos (as linhas dos ids e as do lar, na janela de datas, de mesmo
@@ -223,5 +224,38 @@ describe("classificação lê só os candidatos (TASK-0208, fase 2b)", () => {
     console.info(`[plano] ${plano.join(" | ")}`);
     expect(plano.some((passo) => /transactions_household_local_date_idx/.test(passo))).toBe(true);
     expect(plano.filter((passo) => /^SCAN transactions/.test(passo))).toEqual([]);
+  });
+
+  it("em trechos de IDS_POR_MENSAGEM_DE_CLASSIFICACAO ids (as mensagens da fila) dá o mesmo estado que os ids de uma vez", async () => {
+    const { lar, ids } = await montarLarComLote();
+    const antes = await estadoDoLar(lar.householdId);
+    const db = createDb(env.DB, newMeter());
+
+    const deUmaVez = await classifyMovements(db, lar.householdId, ids, AGORA);
+    const estadoDeUmaVez = await estadoDoLar(lar.householdId);
+    await restaurar(antes, estadoDeUmaVez);
+    expect(await estadoDoLar(lar.householdId)).toEqual(antes);
+
+    let emTrechos = 0;
+    let trechos = 0;
+    for (let i = 0; i < ids.length; i += IDS_POR_MENSAGEM_DE_CLASSIFICACAO) {
+      emTrechos += await classifyMovements(
+        db,
+        lar.householdId,
+        ids.slice(i, i + IDS_POR_MENSAGEM_DE_CLASSIFICACAO),
+        AGORA,
+      );
+      trechos += 1;
+    }
+    expect(trechos).toBe(Math.ceil(ids.length / IDS_POR_MENSAGEM_DE_CLASSIFICACAO));
+    expect(trechos).toBeGreaterThan(1);
+    expect(await estadoDoLar(lar.householdId)).toEqual(estadoDeUmaVez);
+    expect(emTrechos).toBe(deUmaVez);
+    expect(deUmaVez).toBe(30 + 30 + 10 + 10);
+    // Repetir um trecho (a mensagem refeita depois de uma queda) não muda nada.
+    expect(
+      await classifyMovements(db, lar.householdId, ids.slice(0, IDS_POR_MENSAGEM_DE_CLASSIFICACAO), AGORA),
+    ).toBe(0);
+    expect(await estadoDoLar(lar.householdId)).toEqual(estadoDeUmaVez);
   });
 });

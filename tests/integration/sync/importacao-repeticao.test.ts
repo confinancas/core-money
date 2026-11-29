@@ -124,18 +124,20 @@ describe("falha entre o INSERT e o afterIngest (TASK-0204, R6b)", () => {
       .run();
     const antes = await linhaDaEscolhida(escolhida);
 
-    // A mensagem de gravação (seq 2) passa e deixa os ids no cursor; o afterIngest falha na mensagem pós-gravação
-    // (seq 3), que repete (TASK-0208).
-    expect(
-      await runSyncSlice(AMBIENTE, { db: db(), fetch: BASE }, { runId, seq: 2, tentativa: 1 }, AGORA),
-    ).toEqual({
-      tipo: "continua",
-    });
+    // A mensagem de gravação (seq 2) e a de classificação (seq 3) passam; o afterIngest falha na mensagem pós-gravação
+    // (seq 4), que repete (TASK-0208).
+    for (const seq of [2, 3]) {
+      expect(
+        await runSyncSlice(AMBIENTE, { db: db(), fetch: BASE }, { runId, seq, tentativa: 1 }, AGORA),
+      ).toEqual({
+        tipo: "continua",
+      });
+    }
     armadas.afterIngest = 1;
     const primeira = await runSyncSlice(
       AMBIENTE,
       { db: db(), fetch: BASE },
-      { runId, seq: 3, tentativa: 1 },
+      { runId, seq: 4, tentativa: 1 },
       AGORA,
     );
     expect(primeira).toEqual({ tipo: "repete", atrasoSegundos: 300 });
@@ -156,7 +158,7 @@ describe("falha entre o INSERT e o afterIngest (TASK-0204, R6b)", () => {
       .bind(crypto.randomUUID(), banco.householdId, chave?.chave ?? "", banco.memberId, AGORA)
       .run();
 
-    const retomadas = await rodar(runId, BASE, 3, 2);
+    const retomadas = await rodar(runId, BASE, 4, 2);
     expect(retomadas.at(-1)?.resultado).toEqual({ tipo: "encerrou", status: "repetiu", codigo: null });
 
     // A linha inserida pela primeira tentativa recebe a regra na repetição; a escolhida pelo casal fica como ele deixou.

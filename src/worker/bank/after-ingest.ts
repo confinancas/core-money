@@ -10,6 +10,8 @@ export type AfterIngestContext = {
   insertedIds: string[];
   updatedIds: string[];
   now: string;
+  // Falso quando a classificação já rodou, em mensagens à parte (fase classificacao da importação, TASK-0208).
+  classificar?: boolean;
 };
 
 // Limite de ids por chamada do pipeline de regras (lotes de até 100, como manda a TASK-0302).
@@ -59,7 +61,7 @@ export async function etapaTipos(db: Db, householdId: string, insertedIds: strin
 
 export async function afterIngest(db: Db, ctx: AfterIngestContext): Promise<void> {
   const ids = [...ctx.insertedIds, ...ctx.updatedIds];
-  await etapaClassificacao(db, ctx.householdId, ids, ctx.now);
+  if (ctx.classificar !== false) await etapaClassificacao(db, ctx.householdId, ids, ctx.now);
   await etapaCiclo(db, ctx.householdId, ids);
   await etapaPipeline(db, ctx.householdId, ctx.insertedIds, ctx.now);
   await etapaTipos(db, ctx.householdId, ctx.insertedIds);

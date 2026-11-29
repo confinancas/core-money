@@ -33,6 +33,7 @@ import {
   dailyWindows,
   futureWindow,
   historyWindows,
+  IDS_POR_MENSAGEM_DE_CLASSIFICACAO,
   JANELAS_DE_CONCILIACAO,
   lerCursor,
   MESES,
@@ -58,7 +59,7 @@ import { marcarSumicos } from "./vanished";
 const gravacao = () => import("../bank/repository");
 
 // Linhas gravadas por fatia de transações; a página grande entra em várias fatias. Um número só: cada mensagem da fila
-// (a de gravação e a pós-gravação, TASK-0208) tem de ficar abaixo de 10 ms de CPU, e é a medição que o escolhe.
+// (a de gravação, as de classificação e a pós-gravação, TASK-0208) tem de ficar abaixo de 10 ms de CPU, e é a medição que o escolhe.
 export const LINHAS_POR_FATIA = 100;
 // Cartões por fatia de faturas.
 export const CARTOES_POR_FATIA = 3;
@@ -357,13 +358,14 @@ async function faseTransacoes(db: Db, env: Env, run: LinhaDaExecucao, cursor: Sy
     novas: insertedIds,
     existentes: updatedIds,
     daExecucao: atualizadasDaExecucao,
+    classificadas: 0,
     offsetDepois: sobrou ? cursor.offset + LINHAS_POR_FATIA : null,
     paginaDepois: !sobrou && pagina.next ? pagina.next : null,
   };
   // Com linhas gravadas, a fatia acaba aqui: a próxima mensagem roda as etapas depois da gravação e só então anda
   // (TASK-0208). Sem nenhuma linha, não há o que classificar: anda já, na mesma mensagem.
   if (insertedIds.length + updatedIds.length > 0) {
-    proximo.phase = "pos_gravacao";
+    proximo.phase = "classificacao";
     proximo.pos = pos;
     return { proximo, total: run.slices_total, feitas: run.slices_done };
   }
@@ -439,10 +441,31 @@ async function avancarDepoisDaGravacao(
   return fimDasTransacoes(run, proximo, run.slices_total, run.slices_done + 1);
 }
 
-// Fase pos_gravacao (TASK-0208): a segunda mensagem da fatia. Roda as etapas depois da gravação (classificação, ciclo,
-// regras e tipo, na ordem do afterIngest) para os ids que a fase transacoes deixou no cursor, completa as linhas da
-// repetição e só então anda o cursor. Repetida, o seq a pula; a mensagem refeita depois de uma queda reaplica etapas
-// que são idempotentes.
+// Fase classificacao (TASK-0208, fase 3): a classificação de movimentos dos ids que a fase transacoes deixou no cursor,
+// IDS_POR_MENSAGEM_DE_CLASSIFICACAO por mensagem. O cursor guarda quantos já foram (pos.classificadas) e só anda quando a
+// mensagem grava o cursor (seq): repetida, o seq a pula; refeita depois de uma queda, reclassifica os mesmos ids, e a
+// classificação é função do estado do lar (mesmo resultado, nada duplicado nem pulado). Depois do último trecho, a fase
+// passa a pos_gravacao.
+async function faseClassificacao(db: Db, run: LinhaDaExecucao, cursor: SyncCursor, dep: Dependencias) {
+  const pos = cursor.pos;
+  if (pos === null) throw new Error("classificacao sem ids no cursor");
+  const ids = [...pos.novas, ...pos.existentes];
+  const ate = Math.min(ids.length, pos.classificadas + IDS_POR_MENSAGEM_DE_CLASSIFICACAO);
+  const { etapaClassificacao } = await import("../bank/after-ingest");
+  await etapaClassificacao(db, run.household_id, ids.slice(pos.classificadas, ate), dep.nowIso);
+  const proximo: SyncCursor = {
+    ...cursor,
+    seq: dep.seq + 1,
+    phase: ate >= ids.length ? "pos_gravacao" : "classificacao",
+    pos: { ...pos, classificadas: ate },
+  };
+  return { proximo, total: run.slices_total, feitas: run.slices_done };
+}
+
+// Fase pos_gravacao (TASK-0208): a última mensagem da fatia. Roda as etapas depois da classificação (ciclo, regras e
+// tipo, na ordem do afterIngest) para os ids que a fase transacoes deixou no cursor, completa as linhas da repetição e
+// só então anda o cursor. Repetida, o seq a pula; a mensagem refeita depois de uma queda reaplica etapas que são
+// idempotentes.
 async function fasePosGravacao(db: Db, run: LinhaDaExecucao, cursor: SyncCursor, dep: Dependencias) {
   const pos = cursor.pos;
   if (pos === null) throw new Error("pos_gravacao sem ids no cursor");
@@ -453,6 +476,7 @@ async function fasePosGravacao(db: Db, run: LinhaDaExecucao, cursor: SyncCursor,
     insertedIds: pos.novas,
     updatedIds: pos.existentes,
     now: dep.nowIso,
+    classificar: false,
   });
   // Só as linhas que nasceram nesta execução completam regras e tipo (a repetição de uma fatia que a tentativa anterior
   // deixou pela metade). A releitura diária de linhas de antes não volta à fila da IA nem tem o is_backfill regravado
@@ -666,9 +690,11 @@ export async function runSyncSlice(
           ? await faseFaturas(db, env, run, cursor, dep)
           : cursor.phase === "transacoes"
             ? await faseTransacoes(db, env, run, cursor, dep)
-            : cursor.phase === "pos_gravacao"
-              ? await fasePosGravacao(db, run, cursor, dep)
-              : await faseConciliar(db, run, cursor, dep);
+            : cursor.phase === "classificacao"
+              ? await faseClassificacao(db, run, cursor, dep)
+              : cursor.phase === "pos_gravacao"
+                ? await fasePosGravacao(db, run, cursor, dep)
+                : await faseConciliar(db, run, cursor, dep);
 
     const gravou = await saveCursorStmt(db, {
       runId: run.id,

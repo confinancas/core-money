@@ -7,7 +7,7 @@ import { createDb } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
 import { pluggyFalsoEmMemoria } from "../../../src/worker/dev/pluggy-fake-fetch";
 import type { Env } from "../../../src/worker/env";
-import { type SyncMessage, somaDias } from "../../../src/worker/sync/plan";
+import { IDS_POR_MENSAGEM_DE_CLASSIFICACAO, type SyncMessage, somaDias } from "../../../src/worker/sync/plan";
 import { handleSyncBatch, type LoteDaFila, type MensagemDaFila } from "../../../src/worker/sync/queue";
 import { startRun } from "../../../src/worker/sync/runs";
 import {
@@ -167,12 +167,14 @@ describe("importação: paginação, página grande e idempotência (cenários 3
       }
       return base(entrada, init);
     };
-    // inicio, faturas e as fatias da página grande, cada uma em duas mensagens (gravação e pós-gravação, TASK-0208).
+    // inicio, faturas e as fatias da página grande, cada uma em mensagens: a gravação, a classificação em trechos de
+    // IDS_POR_MENSAGEM_DE_CLASSIFICACAO ids e a pós-gravação (TASK-0208).
     const fatias = Math.ceil(500 / LINHAS_POR_FATIA);
+    const porFatia = 2 + Math.ceil(LINHAS_POR_FATIA / IDS_POR_MENSAGEM_DE_CLASSIFICACAO);
     const passos: Passo[] = [];
     const medidor = newMeter();
     let seq = 0;
-    for (let i = 0; i < 2 + 2 * fatias; i++) {
+    for (let i = 0; i < 2 + porFatia * fatias; i++) {
       const resultado = await runSyncSlice(
         AMBIENTE,
         { db: createDb(env.DB, medidor), fetch: grande },
@@ -181,9 +183,9 @@ describe("importação: paginação, página grande e idempotência (cenários 3
       );
       passos.push({ resultado, chamadasDaFatia: 0 });
       seq += 1;
-      if (i >= 2 && i % 2 === 0) {
+      if (i >= 2 && (i - 2) % porFatia === 0) {
         const n = await contaDeTransacoes(banco.itemId);
-        expect(n).toBe(Math.min(500, (i / 2) * LINHAS_POR_FATIA));
+        expect(n).toBe(Math.min(500, ((i - 2) / porFatia + 1) * LINHAS_POR_FATIA));
       }
     }
     expect(passos.every((passo) => passo.resultado.tipo === "continua")).toBe(true);

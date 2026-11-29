@@ -33,8 +33,16 @@ describe("medição por etapa da fatia (TASK-0208)", () => {
     }
     const ids = await chamar("ids", corpo, cabecalhos);
     expect(await ids.json()).toMatchObject({ ids: LINHAS });
-    expect((await chamar("completa-gravacao", corpo, cabecalhos)).status).toBe(200);
-    expect((await chamar("completa-pos", corpo, cabecalhos)).status).toBe(200);
+    // As mensagens reais da fila, pelo seq: gravação (2), classificação (3, um trecho com 5 ids) e pós-gravação (4).
+    for (const [seq, fase] of [
+      [2, "transacoes"],
+      [3, "classificacao"],
+      [4, "pos_gravacao"],
+    ] as const) {
+      const resposta = await chamar(`mensagem/${seq}`, corpo, cabecalhos);
+      expect(resposta.status, `mensagem ${seq}`).toBe(200);
+      expect(await resposta.json()).toMatchObject({ seq, fase });
+    }
   });
 
   it('a rodada em texto ("2", como o medidor troca {i}) vale o mesmo que o número', async () => {
@@ -70,34 +78,42 @@ describe("medição por etapa da fatia (TASK-0208)", () => {
     },
   );
 
-  it.each(["completa-gravacao", "completa-pos"])(
-    "%s: na repetição responde 409 etapa_ja_rodou",
-    async (rota) => {
-      const cabecalhos = await sessaoDeTeste();
-      const corpo = { rodada: 4, rows: LINHAS };
-      await chamar("preparo", corpo, cabecalhos);
-      await chamar("completa-gravacao", corpo, cabecalhos);
-      if (rota === "completa-pos") expect((await chamar("completa-pos", corpo, cabecalhos)).status).toBe(200);
-      const repetida = await chamar(rota, corpo, cabecalhos);
-      expect(repetida.status).toBe(409);
-      expect(await repetida.json()).toMatchObject({ error: "etapa_ja_rodou" });
-    },
-  );
+  it.each([2, 3, 4])("mensagem/%s: na repetição responde 409 etapa_ja_rodou", async (seq) => {
+    const cabecalhos = await sessaoDeTeste();
+    const corpo = { rodada: 4, rows: LINHAS };
+    await chamar("preparo", corpo, cabecalhos);
+    for (let anterior = 2; anterior <= seq; anterior++) {
+      expect((await chamar(`mensagem/${anterior}`, corpo, cabecalhos)).status).toBe(200);
+    }
+    const repetida = await chamar(`mensagem/${seq}`, corpo, cabecalhos);
+    expect(repetida.status).toBe(409);
+    expect(await repetida.json()).toMatchObject({ error: "etapa_ja_rodou" });
+  });
 
-  it("completa-pos antes da gravação responde 409 mensagem_anterior_ausente, e cada mensagem faz o que é dela", async () => {
+  it("mensagem fora de ordem responde 409 mensagem_anterior_ausente, e cada mensagem faz o que é dela", async () => {
     const cabecalhos = await sessaoDeTeste();
     const corpo = { rodada: 8, rows: LINHAS };
     await chamar("preparo", corpo, cabecalhos);
-    const cedo = await chamar("completa-pos", corpo, cabecalhos);
+    const cedo = await chamar("mensagem/4", corpo, cabecalhos);
     expect(cedo.status).toBe(409);
     expect(await cedo.json()).toMatchObject({ error: "mensagem_anterior_ausente" });
 
-    await chamar("completa-gravacao", corpo, cabecalhos);
     const fila = async () =>
       (await env.DB.prepare("SELECT COUNT(*) AS n FROM categorization_queue").first<{ n: number }>())?.n ?? 0;
+    await chamar("mensagem/2", corpo, cabecalhos);
+    await chamar("mensagem/3", corpo, cabecalhos);
+    // Gravação e classificação não enchem a fila de categorização; a pós-gravação sim.
     expect(await fila()).toBe(0);
-    await chamar("completa-pos", corpo, cabecalhos);
+    await chamar("mensagem/4", corpo, cabecalhos);
     expect(await fila()).toBeGreaterThan(0);
+  });
+
+  it("o seq da mensagem tem de ser um inteiro de 2 em diante", async () => {
+    const cabecalhos = await sessaoDeTeste();
+    for (const seq of ["1", "x"]) {
+      const resposta = await chamar(`mensagem/${seq}`, { rodada: 9, rows: LINHAS }, cabecalhos);
+      expect(resposta.status).toBe(400);
+    }
   });
 
   it("etapa sem preparo da rodada responde 404 preparo_ausente", async () => {

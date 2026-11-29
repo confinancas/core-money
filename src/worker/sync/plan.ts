@@ -12,7 +12,19 @@ export const DIAS_DO_FUTURO = 400;
 export const DIAS_DA_CONCILIACAO = 15;
 export const JANELAS_DE_CONCILIACAO = 25;
 
-export type SyncPhase = "inicio" | "faturas" | "transacoes" | "pos_gravacao" | "conciliar" | "fim";
+// Ids que cada mensagem de classificação processa (TASK-0208, fase 3). Pela medição do Opus, a classificação de 100 ids
+// custava 15,5 ms de mediana (meta: 8); a leitura das candidatas e o parse delas crescem com os ids da mensagem, então a
+// fatia de 100 linhas vira 4 mensagens de classificação (25, 25, 25 e 25). Menor que IDS_POR_JANELA (45): uma janela só.
+export const IDS_POR_MENSAGEM_DE_CLASSIFICACAO = 25;
+
+export type SyncPhase =
+  | "inicio"
+  | "faturas"
+  | "transacoes"
+  | "classificacao"
+  | "pos_gravacao"
+  | "conciliar"
+  | "fim";
 export type SyncWindow = { from: string; to: string };
 
 // Uma conta do cursor. Cartões trazem a fatura aberta (já lida) e o intervalo de vencimento (gap, em dias).
@@ -31,8 +43,12 @@ export type SyncAccount = {
   } | null;
 };
 
-// O que a fase transacoes deixa para a fase pos_gravacao (TASK-0208): os ids gravados e para onde o cursor anda depois.
+// O que a fase transacoes deixa para as fases classificacao e pos_gravacao (TASK-0208): os ids gravados e para onde o
+// cursor anda depois.
 export type PosGravacao = {
+  // Quantos ids da lista (novas, depois existentes) a classificação já processou; as mensagens da fase classificacao
+  // andam de IDS_POR_MENSAGEM_DE_CLASSIFICACAO em IDS_POR_MENSAGEM_DE_CLASSIFICACAO.
+  classificadas: number;
   // Ids que nasceram nesta gravação (regras, tipo e fila de categorização) e os que já existiam (classificação e ciclo).
   novas: string[];
   existentes: string[];
@@ -59,7 +75,7 @@ export type SyncCursor = {
   conferir: boolean;
   // O item veio OUTDATED ou PARTIAL_SUCCESS nesta execução: a volta a ativo não acontece (TASK-0205, N6).
   instavelNoPluggy: boolean;
-  // Só na fase pos_gravacao (TASK-0208); nulo nas outras.
+  // Só nas fases classificacao e pos_gravacao (TASK-0208); nulo nas outras.
   pos: PosGravacao | null;
 };
 
@@ -164,9 +180,11 @@ export const CURSOR_INICIAL = { seq: 0, phase: "inicio" } as const;
 // Lê o cursor guardado, preenchendo o que a primeira gravação ainda não tem.
 export function lerCursor(texto: string | null): SyncCursor {
   const bruto = texto ? (JSON.parse(texto) as Partial<SyncCursor>) : {};
+  // Cursor gravado antes da fase classificacao: a pós-gravação dele ainda não classificou nada.
+  const semClassificacao = bruto.phase === "pos_gravacao" && bruto.pos?.classificadas === undefined;
   return {
     seq: bruto.seq ?? 0,
-    phase: bruto.phase ?? "inicio",
+    phase: semClassificacao ? "classificacao" : (bruto.phase ?? "inicio"),
     accounts: bruto.accounts ?? [],
     a: bruto.a ?? 0,
     w: bruto.w ?? 0,
@@ -176,6 +194,6 @@ export function lerCursor(texto: string | null): SyncCursor {
     lidas: bruto.lidas ?? 0,
     conferir: bruto.conferir ?? false,
     instavelNoPluggy: bruto.instavelNoPluggy ?? false,
-    pos: bruto.pos ?? null,
+    pos: bruto.pos ? { ...bruto.pos, classificadas: bruto.pos.classificadas ?? 0 } : null,
   };
 }

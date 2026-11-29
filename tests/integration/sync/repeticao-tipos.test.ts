@@ -78,14 +78,16 @@ describe("repetição de uma fatia da própria execução (N9)", () => {
         );
         expect(repetida.tipo).toBe("continua");
         // A gravação repetida vê as linhas como da própria execução; quem completa regras e tipo é a mensagem
-        // pós-gravação que vem depois (TASK-0208).
-        const pos = await runSyncSlice(
-          AMBIENTE,
-          { db: createDb(env.DB, newMeter()), fetch },
-          { runId, seq: seq + 1, tentativa: 1 },
-          DIA_2,
-        );
-        expect(pos.tipo).toBe("continua");
+        // pós-gravação, depois da classificação (TASK-0208).
+        for (const proxima of [seq + 1, seq + 2]) {
+          const mensagem = await runSyncSlice(
+            AMBIENTE,
+            { db: createDb(env.DB, newMeter()), fetch },
+            { runId, seq: proxima, tentativa: 1 },
+            DIA_2,
+          );
+          expect(mensagem.tipo).toBe("continua");
+        }
         expect(await filaDaIA()).toBeGreaterThan(0);
         return;
       }

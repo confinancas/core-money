@@ -92,7 +92,16 @@ function contemNome(texto: string, nome: string): boolean {
   return normalizado.length > 0 && new RegExp(`\\b${escapar(normalizado)}\\b`).test(texto);
 }
 
-const textoDe = (linha: LinhaClassificavel): string => normalizeStatementText(linha.original_description);
+// O texto normalizado de cada linha sai uma vez: R1, R4, R5 e R6 o pedem para a mesma linha (TASK-0208, CPU).
+const textosNormalizados = new WeakMap<LinhaClassificavel, string>();
+const textoDe = (linha: LinhaClassificavel): string => {
+  let texto = textosNormalizados.get(linha);
+  if (texto === undefined) {
+    texto = normalizeStatementText(linha.original_description);
+    textosNormalizados.set(linha, texto);
+  }
+  return texto;
+};
 
 // Movimento de origem: o que o banco deu antes de qualquer classificação.
 const origemDe = (linha: LinhaClassificavel): Movement => linha.movement_original ?? linha.movement;

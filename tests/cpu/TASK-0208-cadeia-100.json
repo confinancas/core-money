@@ -57,7 +57,7 @@
       }
     },
     {
-      "name": "POST classificacao (100 linhas)",
+      "name": "POST classificacao (100 linhas gravadas, 25 ids classificados: uma mensagem real)",
       "method": "POST",
       "path": "/api/dev/sync-slice/classificacao",
       "headers": {
