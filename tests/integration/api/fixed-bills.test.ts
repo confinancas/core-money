@@ -1062,6 +1062,11 @@ describe("rodada 2: a escrita do matcher confere de novo", () => {
       amountCents: -99999,
       localDate: "2026-10-28",
     });
+    await env.DB.prepare(
+      "INSERT INTO categorization_queue (transaction_id, enqueued_at, attempts) VALUES (?, ?, 0)",
+    )
+      .bind(nova, AGORA)
+      .run();
     const antes = (await contas(lar))[0]?.amount_cents;
     await linkKnownPayments(
       dbComGancho(async () => {
@@ -1078,7 +1083,15 @@ describe("rodada 2: a escrita do matcher confere de novo", () => {
         nova,
       ),
     ).toBe(0);
-    expect(await lerTransacao(nova)).toMatchObject({ category_id: null });
+    // Sem a conta, nem o tipo da conta (origem regra) nem a saída da fila de sugestões valem para a transação.
+    expect(await lerTransacao(nova)).toMatchObject({
+      category_id: null,
+      spend_type: null,
+      spend_type_source: null,
+    });
+    expect(
+      await contar("SELECT COUNT(*) AS total FROM categorization_queue WHERE transaction_id = ?", nova),
+    ).toBe(1);
     expect((await contas(lar))[0]?.amount_cents).toBe(antes);
   });
 
@@ -1104,6 +1117,11 @@ describe("rodada 2: a escrita do matcher confere de novo", () => {
       amountCents: -88888,
       localDate: "2026-10-28",
     });
+    await env.DB.prepare(
+      "INSERT INTO categorization_queue (transaction_id, enqueued_at, attempts) VALUES (?, ?, 0)",
+    )
+      .bind(nova, AGORA)
+      .run();
     const antes = (await contas(lar)).find((c) => c.id === id)?.amount_cents;
     await linkKnownPayments(
       dbComGancho(async () => {
@@ -1123,7 +1141,15 @@ describe("rodada 2: a escrita do matcher confere de novo", () => {
       ),
     ).toBe(0);
     expect((await ocorrencias(id)).every((o) => o.paid_transaction_id !== nova)).toBe(true);
-    expect(await lerTransacao(nova)).toMatchObject({ category_id: null });
+    // Sem a conta, nem o tipo da conta (origem regra) nem a saída da fila de sugestões valem para a transação.
+    expect(await lerTransacao(nova)).toMatchObject({
+      category_id: null,
+      spend_type: null,
+      spend_type_source: null,
+    });
+    expect(
+      await contar("SELECT COUNT(*) AS total FROM categorization_queue WHERE transaction_id = ?", nova),
+    ).toBe(1);
     expect((await contas(lar)).find((c) => c.id === id)?.amount_cents).toBe(antes);
   });
 });
