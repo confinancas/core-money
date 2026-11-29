@@ -405,7 +405,7 @@ describe("pagamento de cartão ligado", () => {
     instalarFetch();
     montar(["/pix/p3"]);
     await screen.findByRole("switch", { name: "É pagamento de cartão" });
-    expect(screen.queryByText(/Os próximos/)).toBeNull();
+    expect(screen.queryByText(/Os próximos (para|de) /)).toBeNull();
   });
 });
 

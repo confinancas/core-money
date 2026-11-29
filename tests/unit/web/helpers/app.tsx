@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { createMemoryRouter, type InitialEntry, RouterProvider } from "react-router";
 import { FeaturesProvider } from "@/app/features";
+import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 import { HideValuesProvider } from "@/components/ui/hide-values";
 import { criarRotas } from "@/routes";
 import { SessionProvider } from "@/session/SessionProvider";
@@ -25,7 +26,9 @@ export function renderizarApp({ rota, assistente = true }: { rota: InitialEntry;
     <FeaturesProvider valores={{ ia: false, assistente, voz: false }}>
       <HideValuesProvider>
         <SessionProvider valores={SESSAO_DE_TESTE}>
-          <RouterProvider router={roteador} />
+          <ConfirmProvider>
+            <RouterProvider router={roteador} />
+          </ConfirmProvider>
         </SessionProvider>
       </HideValuesProvider>
     </FeaturesProvider>,
