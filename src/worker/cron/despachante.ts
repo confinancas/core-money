@@ -38,7 +38,14 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     async executar(env, agora, db) {
       const banco = db ?? createDb(env.DB, newMeter());
       const lares = await banco.$client.prepare("SELECT id FROM households").all<{ id: string }>();
-      for (const lar of lares.results ?? []) await ensureCycleSnapshot(banco, lar.id, agora);
+      for (const lar of lares.results ?? []) {
+        try {
+          await ensureCycleSnapshot(banco, lar.id, agora);
+        } catch (erro) {
+          // Um lar com problema não deixa os outros sem fotografia. Só o nome do erro vai para o log.
+          console.error("cron fotografia-do-ciclo: falhou", erro instanceof Error ? erro.name : "erro");
+        }
+      }
     },
   },
   agendarSincronizacao,
