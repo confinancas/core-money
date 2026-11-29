@@ -10,8 +10,9 @@ import { applyRuleToTransactionStmt, type RegraParaAplicar } from "./apply";
 import { enqueuePendingStmt, markBackfillStmt } from "./queue";
 
 // Pipeline de regras na importação (TASK-0302). Chamado pelo afterIngest, depois da classificação e do ciclo, só com os
-// ids inseridos. No máximo 2 idas ao D1: uma leitura (as linhas, os casamentos e o ciclo anterior, num lote) e uma
-// escrita (as regras, a marca do histórico e a fila da categorização, TASK-0303).
+// ids inseridos. Idas ao D1: duas aqui (uma leitura (as linhas, os casamentos e o ciclo anterior, num lote) e uma
+// escrita (as regras, a marca do histórico e a fila da categorização, TASK-0303), mais as do matcher de contas fixas
+// (TASK-0406): 1 leitura sempre e 1 escrita só quando alguma transação casa com uma conta. Total: 3 sem conta fixa, 4 com.
 // A decisão de fila e de histórico sai das linhas já lidas, com os predicados de src/shared/categorization.ts: a escrita
 // só recebe os ids decididos (json_each), e não relê a tabela. Assim o custo não cresce com o lar nem com a regra.
 // Escopo remetente fica de fora nesta task (a TASK-0903 o acrescenta). As TASK-0902 e 0903 acrescentam passos aqui.
