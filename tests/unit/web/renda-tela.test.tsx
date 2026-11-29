@@ -113,7 +113,7 @@ describe("tela Renda", () => {
     });
     montar();
     await userEvent.click(await screen.findByRole("button", { name: "Confirmar que caiu" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: /^Confirmar$/ }));
 
     expect((await screen.findByRole("status")).textContent).toBe("Outra pessoa já confirmou este ciclo.");
     await waitFor(() => expect(conta(chamadas, "GET /api/cycle/income")).toBe(2));
@@ -138,7 +138,7 @@ describe("tela Renda", () => {
     });
     montar();
     await userEvent.click(await screen.findByRole("button", { name: "Ficou tudo em dólar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: /^Confirmar$/ }));
 
     expect((await screen.findByRole("status")).textContent).toBe("Outra pessoa já confirmou este ciclo.");
     await waitFor(() => expect(conta(chamadas, "GET /api/cycle/income")).toBe(2));
