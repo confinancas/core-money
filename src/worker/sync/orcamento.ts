@@ -47,14 +47,9 @@ export function pausaPeloTeto(leitura: LeituraDoTeto, limite: number = FREE_LIMI
   return !leitura.paidPlan && atingiuOTeto(leitura.escritas, limite);
 }
 
-// Pausada quando o heartbeat ainda está no futuro (a execução só volta depois dele). Sem heartbeat, não está pausada.
-export function estaPausada(heartbeatAt: string | null, agora: Date): boolean {
-  return heartbeatAt !== null && Date.parse(heartbeatAt) > agora.getTime();
-}
-
 // Pausada pelo teto (TASK-0209): o heartbeat é exatamente a próxima virada do dia, que é o que a fatia grava ao pausar.
 // A espera de uma nova tentativa (5 min, 30 min, 2 h) também tem heartbeat no futuro, mas não é o teto: por isso não basta
-// `estaPausada`.
+// olhar se o heartbeat está no futuro.
 export function estaPausadaPeloTeto(heartbeatAt: string | null, agora: Date): boolean {
   return heartbeatAt !== null && heartbeatAt === resetsAt(agora);
 }
