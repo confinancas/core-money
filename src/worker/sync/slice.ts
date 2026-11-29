@@ -129,10 +129,14 @@ function ehFalhaPassageiraDoD1(erro: unknown): boolean {
 }
 
 // Pausa até a virada do dia: o heartbeat vai para lá e o cron só reenfileira depois (estaPausadaPeloTeto, orcamento.ts).
-function pausarStmt(db: Db, runId: string, ate: string): D1PreparedStatement {
+// A guarda do plano pago fecha a corrida com o PUT do plano: se ele entrou depois da leitura do teto, não pausa.
+function pausarStmt(db: Db, runId: string, householdId: string, ate: string): D1PreparedStatement {
   return db.$client
-    .prepare("UPDATE sync_runs SET heartbeat_at = ? WHERE id = ? AND finished_at IS NULL")
-    .bind(ate, runId);
+    .prepare(
+      "UPDATE sync_runs SET heartbeat_at = ? WHERE id = ? AND finished_at IS NULL" +
+        " AND (SELECT paid_plan FROM households WHERE id = ?) = 0",
+    )
+    .bind(ate, runId, householdId);
 }
 
 // Completa as regras e o tipo de gasto das linhas da fatia que já existiam: é o caso da repetição de uma fatia cujo
@@ -672,8 +676,9 @@ export async function runSyncSlice(
       cursor.phase === "inicio" || cursor.phase === "faturas" || cursor.phase === "transacoes";
     // Só o plano gratuito tem teto (TASK-0209): no plano pago, a leitura do lar traz paidPlan e a fatia não pausa.
     if (trazDadosDoBanco && pausaPeloTeto(await leituraDoTeto(db.$client, run.household_id, agora))) {
-      await db.$client.batch([pausarStmt(db, run.id, resetsAt(agora))]);
-      return { tipo: "pulou" };
+      const [pausa] = await db.$client.batch([pausarStmt(db, run.id, run.household_id, resetsAt(agora))]);
+      // Sem linha mudada, o plano pago entrou depois da leitura do teto: a fatia segue, sem pausar.
+      if ((pausa?.meta.changes ?? 0) > 0) return { tipo: "pulou" };
     }
 
     const dep: Dependencias = {
