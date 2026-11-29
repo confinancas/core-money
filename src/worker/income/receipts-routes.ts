@@ -14,9 +14,9 @@ import { addManualReceipt, removeManualReceipt } from "./receipts";
 // Renda do ciclo e recebimentos lançados à mão (TASK-0902). Sob a sessão, no lar da sessão. Renda de outro lar, arquivada
 // ou inexistente é 404. Recebimento do extrato não se apaga por aqui (409 recebimento_do_extrato).
 
-const CICLO_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const CICLO_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/;
 // Um recebimento vale no ciclo de hoje ou no anterior; o calendário é garantido até 120 dias para trás.
-const DIAS_PARA_TRAS = 120;
+export const DIAS_PARA_TRAS = 120;
 const CAMPOS_DO_RECEBIMENTO = ["receivedOn", "amountCents"];
 
 const MENSAGEM_DO_DIA = "Escolha um dia deste ciclo ou do anterior.";

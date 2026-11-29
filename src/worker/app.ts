@@ -16,6 +16,7 @@ import type { SessionResolver } from "./household/context";
 import { apiError } from "./http/errors";
 import { sameOrigin } from "./http/same-origin";
 import { classificacaoDeEntradaRoutes } from "./income/classification-routes";
+import { entriesRoutes } from "./income/entries-routes";
 import { fixedIncomesRoutes } from "./income/fixed-incomes-routes";
 import { receiptsRoutes } from "./income/receipts-routes";
 import { membersRoutes } from "./members/routes";
@@ -140,6 +141,7 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/fixed-incomes", fixedIncomesRoutes(resolverDaSessao, options.agora));
   // Recebimentos e renda do ciclo (TASK-0902): /api/cycle/income e /api/fixed-incomes/:id/receipts.
   app.route("/", receiptsRoutes(resolverDaSessao, options.agora));
+  app.route("/", entriesRoutes(resolverDaSessao, options.agora));
   app.route("/automatic-rules", regrasAutomaticasRoutes(resolverDaSessao, options.agora));
   app.route("/usage", usageRoutes(resolverDaSessao, options.agora));
   app.route("/settings/paid-plan", planoPagoRoutes(resolverDaSessao, options.agora));
