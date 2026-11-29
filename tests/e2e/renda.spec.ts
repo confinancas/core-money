@@ -265,6 +265,11 @@ test.describe("Renda", () => {
     await expect(page.getByText(`${formatDayMonth(dia(1))} · entrou na conta`)).toBeVisible();
     await expect(page.getByText("Pix de terceiros")).toBeVisible();
     await expect(page.getByText(`${formatDayMonth(dia(4))} · pagou a fatura [TEST] Nubank`)).toBeVisible();
+    // O valor de cada parte, à direita (o do servidor, sem soma na tela).
+    const parteDoExtrato = page.getByRole("listitem").filter({ hasText: "entrou na conta" });
+    await expect(parteDoExtrato.getByRole("img", { name: "4.000,00", exact: true })).toBeVisible();
+    const parteDaFatura = page.getByRole("listitem").filter({ hasText: "pagou a fatura" });
+    await expect(parteDaFatura.getByRole("img", { name: "2.000,00", exact: true })).toBeVisible();
     await expect(page.getByText("Ficou em dólar", { exact: true })).toBeVisible();
     await expect(page.getByText("Investimento", { exact: true })).toBeVisible();
     await expect(page.getByText(`Automático pelo Open Finance · ${formatDayMonth(dia(1))}`)).toBeVisible();
@@ -365,6 +370,8 @@ test.describe("Renda", () => {
     await expect(page.getByText("US$", { exact: false }).first()).toBeVisible();
     await expect(page.getByText("Ficou em dólar", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Lançado à mão")).toBeVisible();
+    const parteManual = page.getByRole("listitem").filter({ hasText: "Lançado à mão" });
+    await expect(parteManual.getByRole("img", { name: "1.000,00", exact: true })).toBeVisible();
   });
 
   test("cenário 6: confirmar uma renda manual sobe o total, e Desfazer volta", async ({ page }, info) => {
