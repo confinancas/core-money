@@ -855,3 +855,123 @@ describe("regra automática apagada (vindo da TASK-0802)", () => {
     expect((await lerTransacao(semConta)).spend_type_source).not.toBe("regra");
   });
 });
+
+describe("trocar de conta e outras guardas (revisão independente)", () => {
+  it("trocar para uma conta à mão: a conta criada pela chave sai, as transações passam para a escolhida e ela ganha a chave", async () => {
+    const lar = await criarLar();
+    const energia = (
+      (await (
+        await callApi(appDoLar(lar), "POST", "/api/fixed-bills", {
+          ...corpoDaConta,
+          name: "Energia",
+          paymentMethod: "debito",
+        })
+      ).json()) as { fixedBill: { id: string } }
+    ).fixedBill.id;
+    const antigo = await saida(lar, {
+      descricao: "[TEST] DEB LUZ",
+      movement: "debito",
+      localDate: "2026-09-20",
+    });
+    const tx = await saida(lar, { descricao: "[TEST] DEB LUZ", movement: "debito" });
+    const criadaPorEngano = ((await (await marcar(lar, tx)).json()) as { fixedBill: { id: string } })
+      .fixedBill.id;
+    expect(criadaPorEngano).not.toBe(energia);
+    await marcar(lar, tx, { fixedBillId: energia });
+    expect(await ligada(tx)).toBe(energia);
+    expect(await ligada(antigo)).toBe(energia);
+    const todas = await contas(lar);
+    expect(todas.find((c) => c.id === criadaPorEngano)?.archived_at).not.toBeNull();
+    expect(todas.find((c) => c.id === energia)).toMatchObject({
+      match_value: "[TEST] DEB LUZ",
+      archived_at: null,
+    });
+    expect(await ocorrencias(criadaPorEngano)).toEqual([]);
+    expect((await ocorrencias(energia)).find((o) => o.cycle_key === "2026-10")).toMatchObject({
+      status: "paga",
+      paid_transaction_id: tx,
+    });
+    // O próximo pagamento igual entra na Energia.
+    const proximo = await saida(lar, {
+      descricao: "[TEST] DEB LUZ",
+      movement: "debito",
+      localDate: "2026-10-28",
+    });
+    await processNewTransactions(db(), lar.householdId, [proximo], AGORA);
+    expect(await ligada(proximo)).toBe(energia);
+  });
+
+  it("trocar de uma conta à mão para outra só tira este pagamento da primeira", async () => {
+    const lar = await criarLar();
+    const [a, b] = await Promise.all(
+      ["Conta A", "Conta B"].map(
+        async (name) =>
+          (
+            (await (
+              await callApi(appDoLar(lar), "POST", "/api/fixed-bills", { ...corpoDaConta, name })
+            ).json()) as {
+              fixedBill: { id: string };
+            }
+          ).fixedBill.id,
+      ),
+    );
+    const tx = await saida(lar, { descricao: "[TEST] PAGTO TROCA" });
+    await marcar(lar, tx, { fixedBillId: a });
+    await marcar(lar, tx, { fixedBillId: b });
+    expect(await ligada(tx)).toBe(b);
+    expect((await ocorrencias(a as string)).find((o) => o.cycle_key === "2026-10")?.status).toBe("pendente");
+    expect((await contas(lar)).filter((c) => c.archived_at === null)).toHaveLength(2);
+  });
+
+  it("recusa ligar compra de cartão a conta de outra forma de pagamento, e o contrário", async () => {
+    const lar = await criarLar();
+    const boleto = (
+      (await (await callApi(appDoLar(lar), "POST", "/api/fixed-bills", corpoDaConta)).json()) as {
+        fixedBill: { id: string };
+      }
+    ).fixedBill.id;
+    const compra = await saida(lar, { descricao: "[TEST] CARTAO X", na: "cartao", movement: "compra" });
+    const resposta = await marcar(lar, compra, { fixedBillId: boleto });
+    expect(resposta.status).toBe(422);
+    expect(await resposta.json()).toMatchObject({ error: "movimento_invalido" });
+    expect(await ligada(compra)).toBeNull();
+  });
+
+  it("o tipo da conta não faz compra de cartão virar Metas nem Investimentos", async () => {
+    const lar = await criarLar();
+    const primeira = await saida(lar, { descricao: "[TEST] LOJA GUARDA", na: "cartao", movement: "compra" });
+    const id = ((await (await marcar(lar, primeira)).json()) as { fixedBill: { id: string } }).fixedBill.id;
+    await env.DB.prepare("UPDATE fixed_bills SET spend_type = 'metas' WHERE id = ?").bind(id).run();
+    const proxima = await saida(lar, {
+      descricao: "[TEST] LOJA GUARDA",
+      na: "cartao",
+      movement: "compra",
+      localDate: "2026-10-28",
+    });
+    await processNewTransactions(db(), lar.householdId, [proxima], AGORA);
+    expect(await ligada(proxima)).toBe(id);
+    expect((await lerTransacao(proxima)).spend_type).not.toBe("metas");
+  });
+
+  it("um pagamento antigo importado depois não volta o valor da conta nem a ocorrência paga", async () => {
+    const lar = await criarLar();
+    const recente = await saida(lar, {
+      descricao: "[TEST] ANTIGO",
+      amountCents: -20000,
+      localDate: "2026-10-25",
+    });
+    const id = ((await (await marcar(lar, recente)).json()) as { fixedBill: { id: string } }).fixedBill.id;
+    const velho = await saida(lar, {
+      descricao: "[TEST] ANTIGO",
+      amountCents: -9000,
+      localDate: "2026-10-12",
+    });
+    await processNewTransactions(db(), lar.householdId, [velho], AGORA);
+    expect(await ligada(velho)).toBe(id);
+    expect((await contas(lar))[0]?.amount_cents).toBe(20000);
+    expect((await ocorrencias(id)).find((o) => o.cycle_key === "2026-10")).toMatchObject({
+      paid_transaction_id: recente,
+      paid_on: "2026-10-25",
+    });
+  });
+});

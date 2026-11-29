@@ -163,7 +163,7 @@ export function ContaFixaForm() {
     setCategoryId(escolhida);
     const padrao = categorias.find((c) => c.id === escolhida)?.defaultSpendType;
     if (padrao) setSpendType(padrao);
-  }, [escolhida, categorias]);
+  }, [escolhida, categorias, carga]);
 
   const noCartao = forma === "cartao";
   const categoria = categorias.find((c) => c.id === categoryId) ?? null;

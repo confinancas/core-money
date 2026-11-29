@@ -139,8 +139,11 @@ export function upsertPaidOccurrencesStmt(
          json_extract(j.value, '$.d'), json_extract(j.value, '$.e'), json_extract(j.value, '$.t'),
          json_extract(j.value, '$.o'), 'paga'
        FROM json_each(?) AS j WHERE 1
-       ON CONFLICT (fixed_bill_id, cycle_key) DO UPDATE SET status = 'paga', paid_on = excluded.paid_on,
-         paid_transaction_id = excluded.paid_transaction_id`,
+       ON CONFLICT (fixed_bill_id, cycle_key) DO UPDATE SET status = 'paga',
+         paid_transaction_id = CASE WHEN fixed_bill_occurrences.paid_on IS NOT NULL AND fixed_bill_occurrences.status = 'paga'
+           AND fixed_bill_occurrences.paid_on > excluded.paid_on THEN fixed_bill_occurrences.paid_transaction_id ELSE excluded.paid_transaction_id END,
+         paid_on = CASE WHEN fixed_bill_occurrences.paid_on IS NOT NULL AND fixed_bill_occurrences.status = 'paga'
+           AND fixed_bill_occurrences.paid_on > excluded.paid_on THEN fixed_bill_occurrences.paid_on ELSE excluded.paid_on END`,
     )
     .bind(JSON.stringify(entradas));
 }
@@ -564,8 +567,27 @@ export async function setTransactionFixedBill(
   });
   if (molde === null) return { tipo: "recusada", mensagem: MOVIMENTO_INVALIDO };
 
+  // Uma conta de cartão só recebe compra de cartão, e as outras só saídas de conta: senão a compra contaria duas vezes.
+  if (
+    existente !== undefined &&
+    (molde.paymentMethod === "cartao") !== (existente.payment_method === "cartao")
+  )
+    return { tipo: "recusada", mensagem: "Esta conta tem outra forma de pagamento." };
+
   const billId = existente?.id ?? crypto.randomUUID();
   const conta = existente ?? null;
+  // Trocar de conta: a conta de antes sai. Se ela nasceu de marcar este pagamento, vira esta (as transações dela passam
+  // para a nova, e ela é arquivada); se é uma conta à mão, só este pagamento deixa de ser dela.
+  const contaAnterior =
+    linha.fixed_bill_id !== null && linha.fixed_bill_id !== billId ? linha.fixed_bill_id : null;
+  const anteriorLida =
+    contaAnterior === null
+      ? null
+      : await db.$client
+          .prepare("SELECT source FROM fixed_bills WHERE id = ? AND household_id = ?")
+          .bind(contaAnterior, householdId)
+          .first<{ source: string }>();
+  const fundeAnterior = contaAnterior !== null && anteriorLida?.source === "marcada";
   const diaDoVencimento = conta === null ? molde.dueDay : conta.due_day;
   const calendario = (calendarioLido?.results ?? []) as { key: string; starts_on: string; ends_on: string }[];
   const ciclos: Ciclo[] = calendario.map((c) => ({ key: c.key, startsOn: c.starts_on, endsOn: c.ends_on }));
@@ -580,8 +602,14 @@ export async function setTransactionFixedBill(
     ? `(t.fixed_bill_id IS NULL AND ${chaveDoEscopo(alvo.scope)} = ? AND t.movement IN ${listaDeMovimentos(alvo.scope)} AND t.amount_cents < 0 AND ${COUNTS_SQL})`
     : "0";
   const parametrosDosIguais = temChave ? [alvo.value] : [];
-  const universo = `t.household_id = ? AND t.amount_cents < 0 AND ${COUNTS_SQL} AND (t.fixed_bill_id = ? OR t.id = ? OR ${iguais})`;
-  const parametrosDoUniverso = [householdId, billId, transactionId, ...parametrosDosIguais];
+  const universo = `t.household_id = ? AND t.amount_cents < 0 AND ${COUNTS_SQL} AND (t.fixed_bill_id = ? OR t.fixed_bill_id = ? OR t.id = ? OR ${iguais})`;
+  const parametrosDoUniverso = [
+    householdId,
+    billId,
+    fundeAnterior ? contaAnterior : billId,
+    transactionId,
+    ...parametrosDosIguais,
+  ];
 
   const [porCicloLido, ultimaLida, manuaisLidas] = await db.$client.batch([
     db.$client
@@ -638,6 +666,29 @@ export async function setTransactionFixedBill(
   const hoje = todayInSaoPaulo(now);
   const atual = cycleForDate(hoje, ciclos);
   const comandos: D1PreparedStatement[] = [];
+  if (anterior !== null && fundeAnterior) {
+    comandos.push(
+      db.$client
+        .prepare(
+          "UPDATE fixed_bills SET archived_at = ? WHERE id = ? AND household_id = ? AND archived_at IS NULL",
+        )
+        .bind(now, contaAnterior, householdId),
+      db.$client
+        .prepare(
+          "DELETE FROM fixed_bill_occurrences WHERE fixed_bill_id = ? AND EXISTS (SELECT 1 FROM fixed_bills WHERE id = ? AND household_id = ?)",
+        )
+        .bind(contaAnterior, contaAnterior, householdId),
+    );
+  } else if (contaAnterior !== null) {
+    comandos.push(
+      ...unlinkTransactionStmts(db, {
+        householdId,
+        billId: contaAnterior,
+        transactionId,
+        cycleKey: linha.cycle_key,
+      }),
+    );
+  }
   if (existente === undefined) {
     comandos.push(
       db.$client
@@ -676,6 +727,13 @@ export async function setTransactionFixedBill(
       .prepare("UPDATE transactions SET fixed_bill_id = ? WHERE id = ? AND household_id = ?")
       .bind(billId, transactionId, householdId),
   );
+  if (contaAnterior !== null && fundeAnterior) {
+    comandos.push(
+      db.$client
+        .prepare("UPDATE transactions SET fixed_bill_id = ? WHERE household_id = ? AND fixed_bill_id = ?")
+        .bind(billId, householdId, contaAnterior),
+    );
+  }
   const posicaoDosIguais = comandos.length;
   if (temChave) {
     comandos.push(

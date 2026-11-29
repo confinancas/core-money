@@ -62,12 +62,19 @@ type Casamento = {
 const aceitaDaConta = (casamento: Casamento): boolean =>
   casamento.categorized_by === null || casamento.categorized_by === "regra";
 
-const dosIds = (db: Db, sql: string, ids: readonly string[], householdId: string, ...antes: unknown[]) =>
+const dosIds = (
+  db: Db,
+  sql: string,
+  ids: readonly string[],
+  householdId: string,
+  antes: unknown[],
+  extra: { sql: string; params: unknown[] } = { sql: "", params: [] },
+) =>
   db.$client
     .prepare(
-      `${sql} WHERE id IN (SELECT t.id FROM json_each(?) AS j CROSS JOIN transactions AS t ON t.id = j.value AND t.household_id = ?)`,
+      `${sql} WHERE id IN (SELECT t.id FROM json_each(?) AS j CROSS JOIN transactions AS t ON t.id = j.value AND t.household_id = ?)${extra.sql}`,
     )
-    .bind(...antes, JSON.stringify(ids), householdId);
+    .bind(...antes, JSON.stringify(ids), householdId, ...extra.params);
 
 export async function linkKnownPayments(
   db: Db,
@@ -100,7 +107,7 @@ export async function linkKnownPayments(
         "UPDATE transactions SET fixed_bill_id = ?",
         linhas.map((l) => l.id),
         householdId,
-        billId,
+        [billId],
       ),
     );
     const aceitam = linhas.filter(aceitaDaConta);
@@ -122,13 +129,15 @@ export async function linkKnownPayments(
     const comTipo = aceitam.filter((linha) => linha.bill_spend !== null);
     const tipo = comTipo[0]?.bill_spend;
     if (tipo !== undefined && tipo !== null) {
+      // Compra de cartão nunca é Metas nem Investimentos (o manual): ali a linha fica com o tipo que já tem.
       escritas.push(
         dosIds(
           db,
           "UPDATE transactions SET spend_type = ?, spend_type_source = 'regra'",
           comTipo.map((l) => l.id),
           householdId,
-          tipo,
+          [tipo],
+          { sql: " AND NOT (card_id IS NOT NULL AND ? IN ('metas', 'investimentos'))", params: [tipo] },
         ),
       );
     }
@@ -155,18 +164,16 @@ export async function linkKnownPayments(
     }
   }
   if (pagas.size > 0) escritas.push(upsertPaidOccurrencesStmt(db, [...pagas.values()]));
-  // O último valor pago de cada conta: o da transação mais recente do lote.
-  for (const [billId, linhas] of porConta) {
-    const maisRecente = linhas.reduce((a, b) =>
-      `${a.local_date}|${a.id}` >= `${b.local_date}|${b.id}` ? a : b,
-    );
+  // O último valor pago de cada conta: o da transação ligada mais recente (não o do lote: o lote pode ser histórico).
+  for (const billId of porConta.keys()) {
     escritas.push(
       db.$client
         .prepare(
-          `UPDATE fixed_bills SET amount_cents = (SELECT -t.amount_cents FROM transactions AS t WHERE t.id = ?)
-             WHERE id = ? AND household_id = ?`,
+          `UPDATE fixed_bills SET amount_cents = COALESCE((SELECT -t.amount_cents FROM transactions AS t
+               WHERE t.household_id = ? AND t.fixed_bill_id = ? AND t.hidden = 0 AND t.removed_at IS NULL AND t.amount_cents < 0
+               ORDER BY t.local_date DESC, t.id DESC LIMIT 1), amount_cents) WHERE id = ? AND household_id = ?`,
         )
-        .bind(maisRecente.id, billId, householdId),
+        .bind(householdId, billId, billId, householdId),
     );
   }
   // Saiu da fila de sugestão da IA o que já tem categoria.

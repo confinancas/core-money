@@ -9,7 +9,8 @@ import { Money } from "@/components/ui/money";
 import { Segmented } from "@/components/ui/segmented";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import type { PagamentoDoCiclo } from "../../../shared/api/fixed-bills";
-import { formatDayMonth } from "../../../shared/format/dates";
+import { linhaDeDetalhe } from "../../../shared/para-categorizar";
+import { todayInSaoPaulo } from "../../../shared/sao-paulo-date";
 import { fetchCyclePayments } from "../../api/fixed-bills";
 
 // Pagamentos do ciclo (TASK-0406): as saídas fora do cartão, para abrir um pagamento e ligar "É conta fixa". Compras no
@@ -20,13 +21,6 @@ const OPCOES = [
   { value: "atual", label: "Este ciclo" },
   { value: "anterior", label: "Ciclo anterior" },
 ];
-const FORMAS: Readonly<Record<string, string>> = {
-  boleto: "Boleto",
-  debito: "Débito",
-  outro: "Saída",
-  pix_enviado: "Pix",
-  ted_enviada: "TED",
-};
 
 export function Pagamentos() {
   const navegar = useNavigate();
@@ -37,6 +31,7 @@ export function Pagamentos() {
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erroDoMais, setErroDoMais] = useState(false);
   const partida = useRef(0);
+  const hoje = todayInSaoPaulo(new Date());
 
   const carregar = useCallback(async (qual: Ciclo) => {
     const esta = ++partida.current;
@@ -115,13 +110,13 @@ export function Pagamentos() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[15px] font-bold">{item.title}</span>
                       <span className="block text-[12px] text-ink-3">
-                        {[
-                          formatDayMonth(item.localDate),
-                          FORMAS[item.movement] ?? "Saída",
-                          item.institutionName,
-                        ]
-                          .filter((parte) => parte !== null && parte !== "")
-                          .join(" · ")}
+                        {linhaDeDetalhe({
+                          dataLocal: item.localDate,
+                          hoje,
+                          movement: item.movement,
+                          cartao: false,
+                          banco: item.institutionName,
+                        })}
                       </span>
                       {(item.fixedBill !== null || item.isCardPayment) && (
                         <span className="mt-1 inline-block rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-extrabold text-primary-ink">
