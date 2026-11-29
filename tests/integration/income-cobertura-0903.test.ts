@@ -293,7 +293,7 @@ describe("chamadas ao D1 por rota (metered-d1)", () => {
     expect(medidos.map((m) => m.calls)).toEqual([2, 2, 3, 2, 1, 1]);
   });
 
-  it("o pipeline continua em 2 chamadas, com a regra de remetente e o extrato no mesmo lote", async () => {
+  it("o pipeline continua em 3 chamadas (2 mais a leitura do matcher), com a regra de remetente e o extrato no mesmo lote", async () => {
     const lar = await criarLar();
     await prepararCiclos(lar);
     const renda = await criarRenda(lar, "[TEST] Salário em dólar");
@@ -311,7 +311,8 @@ describe("chamadas ao D1 por rota (metered-d1)", () => {
 
     await processNewTransactions(createDb(env.DB, meter), lar.householdId, ids, AGORA);
 
-    expect(meter.calls).toBeLessThanOrEqual(2);
+    // +1: leitura do matcher de contas fixas (TASK-0406)
+    expect(meter.calls).toBeLessThanOrEqual(3);
     expect(await contar("SELECT COUNT(*) AS total FROM fixed_income_receipts")).toBe(2);
   });
 });

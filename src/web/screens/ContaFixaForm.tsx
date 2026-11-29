@@ -159,6 +159,8 @@ export function ContaFixaForm() {
 
   // Voltando do seletor com uma categoria: o tipo passa a ser o padrão dela, se houver.
   useEffect(() => {
+    // Refaz depois de a conta carregar: o rascunho dela não pode apagar a categoria que acabou de ser escolhida.
+    void carga;
     if (typeof escolhida !== "string") return;
     setCategoryId(escolhida);
     const padrao = categorias.find((c) => c.id === escolhida)?.defaultSpendType;
