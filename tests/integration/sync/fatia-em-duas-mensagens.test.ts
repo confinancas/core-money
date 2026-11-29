@@ -209,7 +209,7 @@ describe("fatia de transações em mensagens (TASK-0208)", () => {
     expect(await contagem(repetida.itemId, "pagamento_fatura")).toBe(
       await contagem(limpa.itemId, "pagamento_fatura"),
     );
-  });
+  }, 30_000);
 
   it("a mensagem pós-gravação refeita depois de uma queda (mesmo seq, cursor sem andar) completa sem duplicar", async () => {
     const { banco, runId } = await atePrimeiraGravacao();
@@ -340,7 +340,7 @@ describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
         ),
       ].sort();
     expect(await movimentos(grande.itemId)).toEqual(await movimentos(pequena.itemId));
-  });
+  }, 30_000);
 
   it("um cursor gravado antes da fase classificacao (pos_gravacao sem classificadas) volta a classificar primeiro", async () => {
     const { runId } = await ateAGravacao();

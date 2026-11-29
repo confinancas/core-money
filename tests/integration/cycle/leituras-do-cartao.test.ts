@@ -274,8 +274,8 @@ describe("importação inteira de um banco: conta e cartão, 2.000 transações,
     // Teto de 17,5 (decisão do Opus, merge da 0303): o custo inclui a fila de categorização, por onde cada transação
     // importada também passa (TASK-0303). Medido depois do merge: 16,88.
     expect(medidor.rowsWritten / linhas.length).toBeLessThanOrEqual(17.5);
-    // Teto de 52 (decisão do Opus, TASK-0208): a cadeia da fila, com trechos de classificação, mede 50,24 com 25 ids por
-    // trecho e 51,47 com 20; antes da 0208 o teto era 50 (ingestTransactions, 48,05). Inclui a fila de categorização (0303).
+    // Teto de 52 (decisão do Opus, TASK-0208): a cadeia da fila, com trechos de classificação, mede 49,89 com 25 ids por
+    // trecho e 50,88 com 20; antes da 0208 o teto era 50 (ingestTransactions, 48,05). Inclui a fila de categorização (0303).
     expect(medidor.rowsRead / linhas.length).toBeLessThanOrEqual(52);
   }, 120_000);
 });
