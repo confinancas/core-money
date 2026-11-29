@@ -616,6 +616,60 @@ export const fixedIncomeReceipts = sqliteTable(
   ],
 );
 
+// Contas fixas (TASK-0406). Nasce de marcar um pagamento real ou de um cadastro à mão; a chave (match_scope e match_value,
+// as mesmas das regras) reconhece os próximos. Só uma conta ativa por chave. amount_cents é o último valor pago ou a estimativa.
+export const fixedBills = sqliteTable(
+  "fixed_bills",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    name: text("name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    dueDay: integer("due_day"),
+    paymentMethod: text("payment_method").notNull(),
+    source: text("source").notNull(),
+    matchScope: text("match_scope"),
+    matchValue: text("match_value"),
+    categoryId: text("category_id"),
+    spendType: text("spend_type"),
+    remind3Days: integer("remind_3_days").notNull().default(0),
+    archivedAt: text("archived_at"),
+  },
+  (t) => [
+    check("fixed_bills_payment_method_ck", sql`${t.paymentMethod} IN ('boleto', 'pix', 'debito', 'cartao')`),
+    check("fixed_bills_source_ck", sql`${t.source} IN ('marcada', 'manual')`),
+    uniqueIndex("fixed_bills_active_match_uq")
+      .on(t.householdId, t.matchScope, t.matchValue)
+      .where(sql`${t.archivedAt} IS NULL AND ${t.matchValue} IS NOT NULL`),
+    index("fixed_bills_household_idx").on(t.householdId, t.archivedAt),
+  ],
+);
+
+// Uma ocorrência por conta e ciclo (índice único). expected_cents é a previsão (o que foi pago no ciclo anterior); o valor
+// real é a soma das transações ligadas.
+export const fixedBillOccurrences = sqliteTable(
+  "fixed_bill_occurrences",
+  {
+    id: text("id").primaryKey(),
+    fixedBillId: text("fixed_bill_id")
+      .notNull()
+      .references(() => fixedBills.id),
+    cycleKey: text("cycle_key").notNull(),
+    dueOn: text("due_on"),
+    expectedCents: integer("expected_cents").notNull(),
+    paidTransactionId: text("paid_transaction_id"),
+    paidOn: text("paid_on"),
+    status: text("status").notNull(),
+  },
+  (t) => [
+    check("fixed_bill_occurrences_status_ck", sql`${t.status} IN ('pendente', 'paga', 'dispensada')`),
+    uniqueIndex("fixed_bill_occurrences_bill_cycle_uq").on(t.fixedBillId, t.cycleKey),
+    index("fixed_bill_occurrences_cycle_idx").on(t.cycleKey, t.status),
+  ],
+);
+
 // Cotação de referência (TASK-0902): global, a cotação é pública e não é dado do lar. rate é × 10.000 (5,4212 vira
 // 54212). A fonte é o Banco Central (PTAX de venda).
 export const fxRates = sqliteTable(
