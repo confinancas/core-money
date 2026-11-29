@@ -21,6 +21,9 @@ beforeEach(async () => {
   await prepararCiclos(lar);
 });
 
+const marca = (id: string, sets: string) =>
+  env.DB.prepare(`UPDATE transactions SET ${sets} WHERE id = ?`).bind(id).run();
+
 const noCiclo = (id: string, ciclo: string, extras = "") =>
   env.DB.prepare(`UPDATE transactions SET cycle_key = ?${extras} WHERE id = ?`).bind(ciclo, id).run();
 
@@ -123,17 +126,79 @@ describe("GET /api/cycle/income/entries", () => {
     expect(inexistente.status).toBe(404);
   });
 
-  it("outro lar não vê nada do lar A (cenário 12)", async () => {
+  it("outro lar não vê nada do lar A: pendente, variável e reembolso (cenário 12)", async () => {
     await criarPix(lar, 150_000, "[TEST] Do lar A");
+    const venda = await criarPix(lar, 12_000, "[TEST] Venda do A");
+    await marca(venda, "income_kind = 'variavel', income_subtype = 'venda'");
+    const reembolso = await criarPix(lar, 25_000, "[TEST] Reembolso do A");
+    await marca(reembolso, "hidden = 1, hidden_reason = 'reembolso_terceiros', income_kind = 'variavel'");
+    const doA = await chamar(appDoLar(lar), "GET", CAMINHO);
+    expect(doA.corpo.pending.count).toBe(1);
+    expect(doA.corpo.variable).toHaveLength(1);
+    expect(doA.corpo.reimbursements).toHaveLength(1);
+
     const lh = await criarOutroLar();
     await prepararCiclosDoOutro(lh.householdId);
     const { status, corpo } = await chamar(appDoLar(lh), "GET", CAMINHO);
     expect(status).toBe(200);
-    expect(corpo.pending.count).toBe(0);
+    expect(corpo.pending).toEqual({ count: 0, first: null });
     expect(corpo.variable).toEqual([]);
     expect(corpo.reimbursements).toEqual([]);
     const semSessao = await chamar(createApp({ agora: () => new Date() }), "GET", CAMINHO);
     expect(semSessao.status).toBe(401);
+  });
+
+  it("404 para um ciclo que só o lar A tem", async () => {
+    await env.DB.prepare(
+      "INSERT INTO cycles (household_id, key, starts_on, ends_on) VALUES (?, '2026-05', '2026-05-11', '2026-06-10')",
+    )
+      .bind(lar.householdId)
+      .run();
+    const lh = await criarOutroLar();
+    await prepararCiclosDoOutro(lh.householdId);
+    expect((await chamar(appDoLar(lar), "GET", `${CAMINHO}?cycleKey=2026-05`)).status).toBe(200);
+    expect((await chamar(appDoLar(lh), "GET", `${CAMINHO}?cycleKey=2026-05`)).status).toBe(404);
+  });
+
+  it("outro ciclo, removidos, oculto por outro motivo e entrada negativa ficam de fora", async () => {
+    const noAnterior = async (valor: number, nome: string, sets: string) => {
+      const id = await criarPix(lar, valor, nome);
+      await marca(id, `cycle_key = '2026-09', ${sets}`);
+      return id;
+    };
+    // Variável e reembolso de outro ciclo: não entram no 2026-10, entram no 2026-09.
+    const variavelAnterior = await noAnterior(11_000, "[TEST] Variável anterior", "income_kind = 'variavel'");
+    const reembolsoAnterior = await noAnterior(
+      22_000,
+      "[TEST] Reembolso anterior",
+      "hidden = 1, hidden_reason = 'reembolso_terceiros', income_kind = 'variavel'",
+    );
+    // Removidos no ciclo atual.
+    const variavelRemovida = await criarPix(lar, 33_000, "[TEST] Variável removida");
+    await marca(variavelRemovida, "income_kind = 'variavel', removed_at = '2026-11-01T00:00:00.000Z'");
+    const reembolsoRemovido = await criarPix(lar, 44_000, "[TEST] Reembolso removido");
+    await marca(
+      reembolsoRemovido,
+      "hidden = 1, hidden_reason = 'reembolso_terceiros', income_kind = 'variavel', removed_at = '2026-11-01T00:00:00.000Z'",
+    );
+    // Oculto por outro motivo não é reembolso.
+    const gastoDeTerceiros = await criarPix(lar, 55_000, "[TEST] Outro motivo");
+    await marca(gastoDeTerceiros, "hidden = 1, hidden_reason = 'gasto_terceiros'");
+    // Movimento candidato, mas saída: não é pendente de renda.
+    await criarPix(lar, -66_000, "[TEST] Outro negativo", { movement: "outro" });
+
+    const atual = await chamar(appDoLar(lar), "GET", CAMINHO);
+    expect(atual.corpo.pending).toEqual({ count: 0, first: null });
+    expect(atual.corpo.variable).toEqual([]);
+    expect(atual.corpo.reimbursements).toEqual([]);
+
+    const anterior = await chamar(appDoLar(lar), "GET", `${CAMINHO}?cycleKey=2026-09`);
+    expect(anterior.corpo.variable.map((v: { transactionId: string }) => v.transactionId)).toEqual([
+      variavelAnterior,
+    ]);
+    expect(anterior.corpo.reimbursements.map((v: { transactionId: string }) => v.transactionId)).toEqual([
+      reembolsoAnterior,
+    ]);
   });
 
   it("a leitura das entradas é uma chamada ao D1 (um lote)", async () => {

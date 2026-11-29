@@ -101,13 +101,20 @@ export type ParteDaRenda = {
   // Transação ligada: a linha leva ao Pix recebido. Manual: tem "Desfazer".
   transactionId: string | null;
   manual: boolean;
+  // O valor que o servidor guardou no recebimento; nada é somado aqui.
+  amountCents: number;
 };
 
 type RendaParaTexto = Pick<RendaDoCiclo, "name" | "statementText">;
 
 export function parteDaRenda(recibo: ReciboDaRenda, renda: RendaParaTexto): ParteDaRenda {
   const dia = formatDayMonth(recibo.receivedOn);
-  const base = { receiptId: recibo.id, transactionId: recibo.transactionId, manual: recibo.manual };
+  const base = {
+    receiptId: recibo.id,
+    transactionId: recibo.transactionId,
+    manual: recibo.manual,
+    amountCents: recibo.amountCents,
+  };
   if (recibo.manual) {
     return {
       ...base,

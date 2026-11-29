@@ -89,6 +89,7 @@ describe("partes da renda", () => {
       line: "05/10 · entrou na conta",
       transactionId: null,
       manual: false,
+      amountCents: 400_000,
     });
     expect(parteDaRenda(recibo({ customName: "[TEST] Higlobe" }), r).title).toBe("[TEST] Higlobe");
     expect(parteDaRenda(recibo(), { name: "[TEST] Dólar", statementText: null }).title).toBe("[TEST] Dólar");
@@ -127,7 +128,10 @@ describe("partes da renda", () => {
       line: "05/10 · confirmado à mão",
       manual: true,
     });
-    expect(parteDaRenda(recibo({ ...manual, amountCents: 0 }), r).title).toBe("Ficou tudo em dólar");
+    expect(parteDaRenda(recibo({ ...manual, amountCents: 0 }), r)).toMatchObject({
+      title: "Ficou tudo em dólar",
+      amountCents: 0,
+    });
   });
 });
 

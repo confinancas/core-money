@@ -55,16 +55,19 @@ function Parte({
       ) : (
         texto
       )}
-      {parte.manual && (
-        <Button
-          variant="secondary"
-          className="h-9 px-3 text-[13px]"
-          onClick={aoDesfazer}
-          loading={desfazendo}
-        >
-          Desfazer
-        </Button>
-      )}
+      <span className="flex shrink-0 items-center gap-3">
+        <Money cents={parte.amountCents} className="whitespace-nowrap text-[15px] font-bold" />
+        {parte.manual && (
+          <Button
+            variant="secondary"
+            className="h-9 px-3 text-[13px]"
+            onClick={aoDesfazer}
+            loading={desfazendo}
+          >
+            Desfazer
+          </Button>
+        )}
+      </span>
     </li>
   );
 }

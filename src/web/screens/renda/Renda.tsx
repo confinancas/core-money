@@ -72,7 +72,7 @@ export function Renda() {
           <>
             <Link
               to="/renda/fixa"
-              className="flex min-h-11 items-center rounded-full border border-white/30 bg-white/18 px-4 text-[12px] font-extrabold text-white no-underline"
+              className="flex min-h-11 items-center rounded-full border border-white/30 bg-white/18 px-4 text-[12px] font-extrabold uppercase tracking-[1.1px] text-white no-underline"
             >
               Renda fixa
             </Link>
