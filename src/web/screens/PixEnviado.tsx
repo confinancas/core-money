@@ -25,13 +25,14 @@ import { CardPaymentToggle } from "./transaction/CardPaymentToggle";
 import { CardWouldAcceptToggle } from "./transaction/CardWouldAcceptToggle";
 import { CategoryCard } from "./transaction/CategoryCard";
 import { CounterpartyRows } from "./transaction/CounterpartyRows";
+import { FixedBillToggle } from "./transaction/FixedBillToggle";
 import { HideToggle } from "./transaction/HideToggle";
 import { PaymentNotice } from "./transaction/PaymentNotice";
 import { QueueFooter } from "./transaction/QueueFooter";
 import { RememberToggle } from "./transaction/RememberToggle";
 import { SpendTypePicker } from "./transaction/SpendTypePicker";
 import { type ResultadoDoNome, TitleCard } from "./transaction/TitleCard";
-import { linhaDeData, temTipoDeGasto } from "./transaction/view-model";
+import { linhaDeData, podeSerContaFixa, temTipoDeGasto } from "./transaction/view-model";
 
 // Pix enviado (TASK-0404): o detalhe de um Pix (ou TED) de saída de conta. Tudo grava na hora, menos o rodapé: "Lembrar"
 // só cria a regra pelo POST /api/rules da TASK-0302. Em modo fila (?fila=1), o rodapé leva ao próximo item.
@@ -284,14 +285,30 @@ export function PixEnviado() {
           }
           tipo={
             !ehPagamento && temTipoDeGasto(dados) ? (
-              <SpendTypePicker
-                kind="pix"
-                detalhe={dados}
-                erro={erroDe.tipo ?? null}
-                aoEscolher={(tipo: SpendType) =>
-                  void gravar("tipo", { spendType: tipo }, { spendType: tipo, spendTypeSource: "escolhido" })
-                }
-              />
+              <>
+                <SpendTypePicker
+                  kind="pix"
+                  detalhe={dados}
+                  erro={erroDe.tipo ?? null}
+                  aoEscolher={(tipo: SpendType) =>
+                    void gravar(
+                      "tipo",
+                      { spendType: tipo },
+                      { spendType: tipo, spendTypeSource: "escolhido" },
+                    )
+                  }
+                />
+                {podeSerContaFixa(dados) && (
+                  <FixedBillToggle
+                    transacaoId={dados.id}
+                    fixedBill={dados.fixedBill}
+                    noCartao={false}
+                    aoMudar={(conta) =>
+                      setDados((atual) => (atual === null ? atual : { ...atual, fixedBill: conta }))
+                    }
+                  />
+                )}
+              </>
             ) : null
           }
           linhas={<CounterpartyRows detalhe={dados} />}

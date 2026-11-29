@@ -154,5 +154,14 @@ export function textoDaCategoria(detalhe: DetalheDaCompra): {
 }
 
 // Rótulo do destinatário no pagamento de cartão (TASK-0404): o matchLabel da categorização; sem ele, o nome da compra.
+// Conta fixa (TASK-0406): só numa saída visível que não virou pagamento de cartão.
+export const podeSerContaFixa = (
+  detalhe: Pick<DetalheDaCompra, "movement" | "amountCents" | "hidden" | "isCardPayment">,
+): boolean =>
+  !detalhe.hidden &&
+  !detalhe.isCardPayment &&
+  detalhe.amountCents < 0 &&
+  ehSaida(detalhe.movement, detalhe.amountCents);
+
 export const rotuloDoPagamento = (matchLabel: string | null, nome: string): string =>
   matchLabel !== null && matchLabel.trim() !== "" ? matchLabel : nome;

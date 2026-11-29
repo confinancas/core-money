@@ -15,6 +15,7 @@ import { Cartao } from "./screens/Cartao";
 import { Cartoes } from "./screens/Cartoes";
 import { Compra } from "./screens/Compra";
 import { ConfiguracaoInicial } from "./screens/ConfiguracaoInicial";
+import { ContaFixaForm } from "./screens/ContaFixaForm";
 import { EscolherCategoria } from "./screens/categorias/EscolherCategoria";
 import { NovaCategoria } from "./screens/categorias/NovaCategoria";
 import { CasalEAparelhos } from "./screens/configuracoes/CasalEAparelhos";
@@ -24,6 +25,7 @@ import { GerenciarCategorias } from "./screens/configuracoes/categorias/Gerencia
 import { DocumentoIA } from "./screens/configuracoes/documento-ia/DocumentoIA";
 import { Regras } from "./screens/configuracoes/regras/Regras";
 import { TiposGasto } from "./screens/configuracoes/TiposGasto";
+import { Pagamentos } from "./screens/contas/Pagamentos";
 import { Login } from "./screens/Login";
 import { NotificacoesPage } from "./screens/notificacoes/NotificacoesPage";
 import { PixEnviado } from "./screens/PixEnviado";
@@ -190,15 +192,27 @@ export const ROTAS: RotaDaTabela[] = [
     element: <NovaCategoria />,
   },
 
-  { path: "/contas/nova", frame: "full", tab: "contas", title: "Nova conta fixa", element: provisoria },
+  {
+    path: "/contas/nova",
+    frame: "full",
+    tab: "contas",
+    title: "Nova conta fixa",
+    element: <ContaFixaForm />,
+  },
   {
     path: "/contas/pagamentos",
     frame: "full",
     tab: "contas",
     title: "Pagamentos do ciclo",
-    element: provisoria,
+    element: <Pagamentos />,
   },
-  { path: "/contas/:fixedBillId", frame: "full", tab: "contas", title: "Conta fixa", element: provisoria },
+  {
+    path: "/contas/:fixedBillId",
+    frame: "full",
+    tab: "contas",
+    title: "Conta fixa",
+    element: <ContaFixaForm />,
+  },
 
   {
     path: "/configuracoes/tipos-de-gasto",
