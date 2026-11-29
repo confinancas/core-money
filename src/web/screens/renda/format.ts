@@ -19,20 +19,22 @@ export const caminhoDoPix = (transactionId: string, opcao?: OpcaoDoAtalho): stri
 // Larguras da barra em porcentagem inteira, pelo maior resto, somando 100. Total zero: tudo zero (barra vazia).
 export function proporcoesDaBarra(brasil: number, variavel: number, dolar: number): [number, number, number] {
   const valores = [brasil, variavel, dolar].map((valor) => Math.max(0, valor));
-  const total = valores[0]! + valores[1]! + valores[2]!;
+  const total = valores.reduce((soma, valor) => soma + valor, 0);
   if (total === 0) return [0, 0, 0];
-  const exatos = valores.map((valor) => (valor * 100) / total);
-  const base = exatos.map(Math.floor);
-  let faltam = 100 - base.reduce((soma, parte) => soma + parte, 0);
-  const porResto = [0, 1, 2]
-    .filter((i) => valores[i]! > 0)
-    .sort((a, b) => exatos[b]! - base[b]! - (exatos[a]! - base[a]!) || a - b);
-  for (const i of porResto) {
+  const trechos = valores.map((valor, indice) => {
+    const exato = (valor * 100) / total;
+    return { indice, valor, inteiro: Math.floor(exato), resto: exato - Math.floor(exato) };
+  });
+  let faltam = 100 - trechos.reduce((soma, trecho) => soma + trecho.inteiro, 0);
+  for (const trecho of [...trechos].sort((a, b) => b.resto - a.resto || a.indice - b.indice)) {
     if (faltam <= 0) break;
-    base[i]! += 1;
-    faltam -= 1;
+    if (trecho.valor > 0) {
+      trecho.inteiro += 1;
+      faltam -= 1;
+    }
   }
-  return [base[0]!, base[1]!, base[2]!];
+  const [a, b, c] = trechos.map((trecho) => trecho.inteiro);
+  return [a ?? 0, b ?? 0, c ?? 0];
 }
 
 const SUBTIPOS: Record<string, string> = {

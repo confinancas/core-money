@@ -192,8 +192,14 @@ export function FixedIncomeCard({ renda, inicioDoCiclo, hoje, aoMudar, aoJaConfi
           valorPadraoCents={dolar ? 0 : renda.amountCents}
           desde={addMonthsClamped(inicioDoCiclo, -1)}
           hoje={hoje}
-          aoConfirmar={aoMudar}
-          aoJaConfirmada={aoJaConfirmada}
+          aoConfirmar={() => {
+            setFormulario(null);
+            aoMudar();
+          }}
+          aoJaConfirmada={() => {
+            setFormulario(null);
+            aoJaConfirmada();
+          }}
           aoCancelar={() => setFormulario(null)}
         />
       )}
