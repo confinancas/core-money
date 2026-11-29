@@ -136,7 +136,7 @@ describe("GET /api/cycle/income/entries", () => {
     expect(semSessao.status).toBe(401);
   });
 
-  it("faz uma chamada ao D1 (um lote)", async () => {
+  it("a leitura das entradas é uma chamada ao D1 (um lote)", async () => {
     await criarPix(lar, 150_000, "[TEST] Uma");
     const medidor = newMeter();
     const db = createDb(env.DB, medidor);

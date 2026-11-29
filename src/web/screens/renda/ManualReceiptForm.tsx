@@ -60,7 +60,10 @@ export function ManualReceiptForm({
         setErros({
           dia: erro.fields?.receivedOn,
           valor: erro.fields?.amountCents,
-          geral: erro.fields ? undefined : erro.message,
+          geral:
+            erro.fields?.receivedOn || (modo === "confirmar" && erro.fields?.amountCents)
+              ? undefined
+              : erro.message,
         });
         return;
       }

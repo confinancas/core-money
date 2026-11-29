@@ -84,6 +84,7 @@ export function FixedIncomeCard({ renda, inicioDoCiclo, hoje, aoMudar, aoJaConfi
       aoMudar();
     } catch (falha) {
       setErro(mensagemDoErro(falha));
+    } finally {
       setDesfazendo(false);
     }
   }
