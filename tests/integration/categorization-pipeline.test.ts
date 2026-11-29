@@ -351,7 +351,7 @@ describe("custo do pipeline e da gravação", () => {
   it("pipeline com 100 transações que casam com uma conta fixa ativa: no máximo 4 chamadas (a leitura e a escrita do matcher)", async () => {
     const lar = await criarLar();
     await env.DB.prepare(
-      "INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, match_scope, match_value, remind_3_days) VALUES ('conta-lote', ?, '[TEST] Lote', 1000, 5, 'boleto', 'marcada', 'estabelecimento', 'CONTA LOTE', 1)",
+      "INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, match_scope, match_value, remind_3_days) VALUES ('conta-lote', ?, '[TEST] Lote', 1000, NULL, 'cartao', 'marcada', 'estabelecimento', 'CONTA LOTE', 0)",
     )
       .bind(lar.householdId)
       .run();
