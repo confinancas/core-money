@@ -231,9 +231,9 @@ describe("fatia de transações em mensagens (TASK-0208)", () => {
   });
 });
 
-// Fatia com mais ids que um trecho de classificação: 60 linhas = trechos de 25, 25 e 10.
+// Fatia com mais ids que um trecho de classificação: 50 linhas = trechos de 20, 20 e 10.
 describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
-  const LINHAS = 60;
+  const LINHAS = 50;
   const MUITAS = pluggyFalsoEmMemoria(LINHAS);
   const passoMuitas = (runId: string, seq: number) =>
     runSyncSlice(AMBIENTE, { db: db(), fetch: MUITAS }, { runId, seq, tentativa: 1 }, AGORA);
@@ -269,7 +269,7 @@ describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
       ["classificacao", IDS_POR_MENSAGEM_DE_CLASSIFICACAO],
       ["classificacao", 2 * IDS_POR_MENSAGEM_DE_CLASSIFICACAO],
     ]);
-    expect(espiao.classificacoes.map((trecho) => trecho.length)).toEqual([25, 25, 10]);
+    expect(espiao.classificacoes.map((trecho) => trecho.length)).toEqual([20, 20, 10]);
     for (const trecho of espiao.classificacoes) {
       expect(trecho.length).toBeLessThanOrEqual(IDS_POR_MENSAGEM_DE_CLASSIFICACAO);
     }
@@ -287,7 +287,7 @@ describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
     const { banco, runId } = await ateAGravacao();
     await passoMuitas(runId, 3);
     const cursor = await cursorBruto(runId);
-    expect(cursor).toMatchObject({ seq: 4, phase: "classificacao", pos: { classificadas: 25 } });
+    expect(cursor).toMatchObject({ seq: 4, phase: "classificacao", pos: { classificadas: 20 } });
     const trechos = espiao.classificacoes.length;
 
     expect(await passoMuitas(runId, 3)).toEqual({ tipo: "pulou" });
@@ -352,7 +352,7 @@ describe("classificação em trechos da fila (TASK-0208, fase 3)", () => {
     espiao.classificacoes.length = 0;
     await passoMuitas(runId, 3);
     expect(espiao.classificacoes).toHaveLength(1);
-    expect(await cursorBruto(runId)).toMatchObject({ phase: "classificacao", pos: { classificadas: 25 } });
+    expect(await cursorBruto(runId)).toMatchObject({ phase: "classificacao", pos: { classificadas: 20 } });
   });
 });
 

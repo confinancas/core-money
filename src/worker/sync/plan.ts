@@ -14,8 +14,9 @@ export const JANELAS_DE_CONCILIACAO = 25;
 
 // Ids que cada mensagem de classificação processa (TASK-0208, fase 3). Pela medição do Opus, a classificação de 100 ids
 // custava 15,5 ms de mediana (meta: 8); a leitura das candidatas e o parse delas crescem com os ids da mensagem, então a
-// fatia de 100 linhas vira 4 mensagens de classificação (25, 25, 25 e 25). Menor que IDS_POR_JANELA (45): uma janela só.
-export const IDS_POR_MENSAGEM_DE_CLASSIFICACAO = 25;
+// fatia de 100 linhas vira 5 mensagens de classificação de 20. Com 25, o trecho 4 chegou a 15 ms de máxima nas medições
+// de 2026-11-29 e 2026-11-30. Menor que IDS_POR_JANELA (45): uma janela só.
+export const IDS_POR_MENSAGEM_DE_CLASSIFICACAO = 20;
 
 export type SyncPhase =
   | "inicio"
