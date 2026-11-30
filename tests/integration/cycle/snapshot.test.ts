@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ensureCalendar } from "../../../src/worker/cycle/calendar";
 import { ensureCycleSnapshot } from "../../../src/worker/cycle/snapshot";
-import { createDb } from "../../../src/worker/db/client";
+import { createDb, type Db } from "../../../src/worker/db/client";
 import { type Meter, newMeter } from "../../../src/worker/db/metered-d1";
 import { computeCycleIncome } from "../../../src/worker/income/cycle-income";
 import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/regras";
@@ -13,11 +13,12 @@ import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/
 const DIA_1_MADRUGADA = new Date("2026-10-11T06:00:00.000Z"); // 03:00 em São Paulo
 const DIA_1_MEIO_DIA = new Date("2026-10-11T15:00:00.000Z"); // 12:00 em São Paulo
 const DIA_2 = new Date("2026-10-12T15:00:00.000Z");
+const DIA_3 = new Date("2026-10-13T15:00:00.000Z");
 const DIA_13 = new Date("2026-10-24T15:00:00.000Z");
 
 const comMedidor = (medidor: Meter = newMeter()) => createDb(env.DB, medidor);
 
-async function lerCiclo(lar: Lar, chave = "2026-10") {
+async function lerCiclo(lar: { householdId: string }, chave = "2026-10") {
   return env.DB.prepare(
     `SELECT prev_income_cents, spend_limit_cents, recurring_cents, daily_target_cents, target_computed_on,
        pct_fixed, pct_comfort, pct_education, pct_extras, pct_goals, pct_pleasures, income_snapshot_json
@@ -363,5 +364,104 @@ describe("renda do ciclo anterior congelada na fotografia (avaliação da TASK-0
       .run();
     const ciclo = await computeCycleIncome(comMedidor(), lar.householdId, "2026-09");
     expect(ciclo?.fixedIncomes[0]?.expectedBrlCents).toBe(500000);
+  });
+});
+
+// Sondas da avaliação da Fable (TASK-0803, rodada 2): as guardas, o lar nas escritas e o "banco ativo".
+async function rendaVariavelNoAnterior(lar: Lar, cents: number): Promise<void> {
+  const id = await inserirTransacao(lar, {
+    movement: "pix_recebido",
+    amountCents: cents,
+    descricao: "[TEST] Venda",
+    localDate: "2026-09-20",
+    incomeKind: "variavel",
+  });
+  await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(id).run();
+}
+
+describe("as guardas IS NULL, com a outra chamada gravando entre a leitura e a escrita", () => {
+  it("quem chega depois não regrava a fotografia nem o previsto congelado", async () => {
+    const lar = await prepararLar(null);
+    const renda = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO fixed_incomes (id, household_id, name, currency, amount_cents, usual_day, arrival, statement_text,
+         kept_usd_is_investment, archived_at) VALUES (?, ?, '[TEST] Salário em dólar', 'USD', 200000, 5, 'partes', NULL, 1, NULL)`,
+    )
+      .bind(renda, lar.householdId)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on,
+         fx_rate, fx_date, confirmed_by) VALUES (?, ?, '2026-09', NULL, 400000, '2026-09-20', 55000, '2026-09-20', 'pessoa')`,
+    )
+      .bind(crypto.randomUUID(), renda)
+      .run();
+
+    // A chamada A lê e calcula; antes da escrita dela (3º batch: leitura, renda, escrita), a chamada B grava tudo.
+    const real = comMedidor();
+    let lotes = 0;
+    const cliente = new Proxy(real.$client, {
+      get(alvo, prop) {
+        if (prop === "batch") {
+          return async (comandos: D1PreparedStatement[]) => {
+            lotes += 1;
+            if (lotes === 3) {
+              await env.DB.prepare("UPDATE households SET pct_fixed = 40, pct_goals = 5 WHERE id = ?")
+                .bind(lar.householdId)
+                .run();
+              await env.DB.prepare("UPDATE fixed_incomes SET amount_cents = 300000 WHERE id = ?")
+                .bind(renda)
+                .run();
+              await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_3);
+            }
+            return alvo.batch(comandos);
+          };
+        }
+        const valor = Reflect.get(alvo, prop);
+        return typeof valor === "function" ? valor.bind(alvo) : valor;
+      },
+    });
+    const dbA = new Proxy(real, {
+      get: (alvo, prop) => (prop === "$client" ? cliente : Reflect.get(alvo, prop)),
+    }) as Db;
+    await ensureCycleSnapshot(dbA, lar.householdId, DIA_2);
+    expect(lotes).toBe(3);
+
+    expect(await lerCiclo(lar)).toMatchObject({
+      target_computed_on: "2026-10-13",
+      pct_fixed: 40,
+      pct_goals: 5,
+      prev_income_cents: 1650000,
+    });
+    expect((await lerCiclo(lar, "2026-09"))?.income_snapshot_json).toBe(JSON.stringify({ [renda]: 1650000 }));
+  });
+});
+
+describe("as escritas ficam no lar", () => {
+  it("a primeira gravação e o recálculo de um lar não tocam os ciclos de outro lar", async () => {
+    const x = await prepararLar(1000000);
+    const y = await criarOutroLar();
+    await ensureCalendar(comMedidor(), y.householdId, "2026-09-15", "2026-10-31");
+
+    await ensureCycleSnapshot(comMedidor(), x.householdId, DIA_2);
+    expect((await lerCiclo(y))?.target_computed_on).toBeNull();
+    expect((await lerCiclo(y, "2026-09"))?.income_snapshot_json).toBeNull();
+
+    await ensureCycleSnapshot(comMedidor(), y.householdId, DIA_2);
+    const antes = await lerCiclo(y);
+    await rendaVariavelNoAnterior(x, 150000);
+    await ensureCycleSnapshot(comMedidor(), x.householdId, DIA_13);
+    expect((await lerCiclo(x))?.prev_income_cents).toBe(1150000);
+    expect(await lerCiclo(y)).toEqual(antes);
+  });
+});
+
+describe("banco desconectado não segura a fotografia", () => {
+  it("no 1º dia de madrugada, com o único banco desconectado, grava", async () => {
+    const lar = await prepararLar(null);
+    await env.DB.prepare("UPDATE bank_items SET disconnected_at = '2026-10-01T00:00:00.000Z' WHERE id = ?")
+      .bind(lar.bankItemId)
+      .run();
+    const r = await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_1_MADRUGADA);
+    expect(r.provisional).toBe(false);
   });
 });
