@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import type { Db } from "../../../src/worker/db/client";
 import { pluggyFalsoEmMemoria } from "../../../src/worker/dev/pluggy-fake-fetch";
 import { leituraDoTeto } from "../../../src/worker/sync/orcamento";
 import { startRun } from "../../../src/worker/sync/runs";
@@ -148,5 +149,63 @@ describe("teto diário de escritas: a importação para em 60% e volta na virada
       .bind(banco.itemId)
       .first<{ n: number }>();
     expect(contas?.n).toBeGreaterThan(0);
+  });
+
+  it("o plano pago ligado entre a leitura do teto e a pausa (corrida com o PUT): a fatia não pausa e segue", async () => {
+    const banco = await semearBanco();
+    const runId = (await startRun(db(), banco.itemId, "historico", AGORA)) as string;
+    await contadorDoDia(HOJE, 61_000);
+    // O PUT do plano entra logo antes do lote da pausa: a leitura do teto já viu o plano gratuito.
+    const real = db();
+    const d1 = real.$client;
+    const daPausa = new WeakSet<object>();
+    const cliente = new Proxy(d1, {
+      get(alvo, propriedade) {
+        if (propriedade === "prepare")
+          return (sql: string) => {
+            const comando = alvo.prepare(sql);
+            if (sql.includes("SELECT paid_plan FROM households")) {
+              const bind = comando.bind.bind(comando);
+              const ligado = (...valores: unknown[]) => {
+                const pronto = bind(...valores);
+                daPausa.add(pronto);
+                return pronto;
+              };
+              return Object.assign(comando, { bind: ligado });
+            }
+            return comando;
+          };
+        if (propriedade === "batch")
+          return async (comandos: D1PreparedStatement[]) => {
+            if (comandos.some((comando) => daPausa.has(comando)))
+              await env.DB.prepare("UPDATE households SET paid_plan = 1 WHERE id = ?")
+                .bind(banco.householdId)
+                .run();
+            return alvo.batch(comandos);
+          };
+        const valor = Reflect.get(alvo, propriedade, alvo);
+        return typeof valor === "function" ? valor.bind(alvo) : valor;
+      },
+    });
+    const corrida = new Proxy(real, {
+      get(alvo, propriedade) {
+        if (propriedade === "$client") return cliente;
+        const valor = Reflect.get(alvo, propriedade, alvo);
+        return typeof valor === "function" ? valor.bind(alvo) : valor;
+      },
+    }) as Db;
+
+    const resultado = await runSyncSlice(
+      AMBIENTE,
+      { db: corrida, fetch: pluggyFalsoEmMemoria(2) },
+      { runId, seq: 0, tentativa: 1 },
+      AGORA,
+    );
+    expect(resultado).toEqual({ tipo: "continua" });
+    expect((await cursorDaExecucao(runId)).seq).toBe(1);
+    const linha = await env.DB.prepare("SELECT heartbeat_at FROM sync_runs WHERE id = ?")
+      .bind(runId)
+      .first<{ heartbeat_at: string | null }>();
+    expect(linha?.heartbeat_at).not.toBe(VIRADA);
   });
 });
