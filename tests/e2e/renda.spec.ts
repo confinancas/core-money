@@ -410,7 +410,7 @@ test.describe("Renda", () => {
     await expect(valor(page, "0,00").first()).toBeVisible();
     await page.getByRole("button", { name: "Cadastrar renda fixa" }).click();
     await page.waitForURL(/\/renda\/fixa\?nova=1$/);
-    await expect(page.getByRole("heading", { name: "Renda fixa" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Renda fixa", exact: true })).toBeVisible();
   });
 
   test("cenário 13: Ficou tudo em dólar grava 0,00, vira Investimento e Desfazer volta", async ({

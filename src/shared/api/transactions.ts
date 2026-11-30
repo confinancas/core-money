@@ -61,6 +61,8 @@ export const DetalheDaCompraSchema = z.object({
   cardWouldAccept: z.boolean(),
   isCardPayment: z.boolean(),
   canMarkCardPayment: z.boolean(),
+  // Conta fixa deste pagamento (TASK-0406).
+  fixedBill: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 
 export type DetalheDaCompra = z.infer<typeof DetalheDaCompraSchema>;

@@ -69,6 +69,7 @@ describe("DetalheDaCompraSchema", () => {
       origin: null,
       cardWouldAccept: false,
       isCardPayment: false,
+      fixedBill: null,
       canMarkCardPayment: false,
     };
     const com = (confidence: string) =>

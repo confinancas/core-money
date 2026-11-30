@@ -41,6 +41,7 @@ const BASE: DetalheDaCompra = {
   origin: null,
   cardWouldAccept: false,
   isCardPayment: false,
+  fixedBill: null,
   canMarkCardPayment: false,
 };
 

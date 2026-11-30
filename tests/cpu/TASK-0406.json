@@ -1,0 +1,148 @@
+{
+  "task": "TASK-0406",
+  "esvaziarBanco": true,
+  "sessao": true,
+  "setupSql": [
+    "INSERT INTO households (id, brand, created_at) VALUES ('cpu-lar', 'matrimoney', '2026-11-20T00:00:00.000Z')",
+    "INSERT INTO members (id, household_id, name, email, role, created_at) VALUES ('cpu-membro-1', 'cpu-lar', '[TEST] Pessoa A', 'pessoa.a@example.com', 'titular', '2026-11-20T00:00:00.000Z')",
+    "INSERT INTO passkeys (id, member_id, public_key, counter, transports, device_name, added_via, created_at, last_used_at) VALUES ('cpu-passkey-1', 'cpu-membro-1', 'CPU-SEM-LOGIN-0406', 0, NULL, 'CPU Chromium', 'cadastro', '2026-11-20T00:00:00.000Z', NULL)",
+    "INSERT INTO categories (id, household_id, name, color, parent_id, default_spend_type, ai_hint, sort, archived_at) VALUES ('cpu-cat-contas', 'cpu-lar', '[TEST] Contas CPU', '#22B8E0', NULL, 'fixos', NULL, 0, NULL)",
+    "INSERT INTO pluggy_connections (id, household_id, label, created_at) VALUES ('cpu-conexao', 'cpu-lar', '[TEST] Conexão CPU', '2026-11-20T00:00:00.000Z')",
+    "INSERT INTO bank_items (id, connection_id, institution_name, created_at) VALUES ('cpu-banco', 'cpu-conexao', '[TEST] Banco CPU', '2026-11-20T00:00:00.000Z')",
+    "INSERT INTO accounts (id, bank_item_id, kind, name, balance_cents, balance_at) VALUES ('cpu-conta', 'cpu-banco', 'corrente', '[TEST] Conta CPU', 0, '2026-11-20T00:00:00.000Z')",
+    "INSERT INTO cycles (household_id, key, starts_on, ends_on) VALUES ('cpu-lar', '2026-10', '2026-10-11', '2026-11-10')",
+    "INSERT INTO cycles (household_id, key, starts_on, ends_on) VALUES ('cpu-lar', '2026-11', '2026-11-11', '2026-12-10')",
+    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO transactions (id, household_id, external_id, bank_item_id, account_id, movement, occurred_at, local_date, amount_cents, original_description, establishment_key, cycle_key, last_seen_at) SELECT 'cpu-tx-' || i, 'cpu-lar', 'cpu-ext-' || i, 'cpu-banco', 'cpu-conta', 'boleto', '2026-11-15T12:00:00.000Z', '2026-11-15', -1000 - i, 'CPU-LOJA', 'CPU-LOJA', '2026-11', '2026-11-20T00:00:00.000Z' FROM n",
+    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500) INSERT INTO transactions (id, household_id, external_id, bank_item_id, account_id, movement, occurred_at, local_date, amount_cents, original_description, establishment_key, cycle_key, last_seen_at) SELECT 'cpu-marca-' || i, 'cpu-lar', 'cpu-ext-marca-' || i, 'cpu-banco', 'cpu-conta', 'boleto', CASE WHEN i % 2 = 0 THEN '2026-10-20T12:00:00.000Z' ELSE '2026-11-18T12:00:00.000Z' END, CASE WHEN i % 2 = 0 THEN '2026-10-20' ELSE '2026-11-18' END, -5000 - i, 'CPU-MARCA', 'CPU-MARCA', CASE WHEN i % 2 = 0 THEN '2026-10' ELSE '2026-11' END, '2026-11-20T00:00:00.000Z' FROM n",
+    "INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, match_scope, match_value, category_id, spend_type, remind_3_days) VALUES ('cpu-conta-fixa', 'cpu-lar', '[TEST] Conta CPU', 5000, 18, 'boleto', 'marcada', 'estabelecimento', 'CPU-LOJA', 'cpu-cat-contas', 'fixos', 1)",
+    "INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, remind_3_days) VALUES ('cpu-conta-extra', 'cpu-lar', '[TEST] Conta extra CPU', 7000, 5, 'boleto', 'manual', 1)",
+    "INSERT INTO fixed_bill_occurrences (id, fixed_bill_id, cycle_key, due_on, expected_cents, status) VALUES ('cpu-oc-1', 'cpu-conta-fixa', '2026-11', '2026-11-18', 5000, 'pendente')",
+    "INSERT INTO fixed_bill_occurrences (id, fixed_bill_id, cycle_key, due_on, expected_cents, status) VALUES ('cpu-oc-2', 'cpu-conta-extra', '2026-11', '2026-12-05', 7000, 'pendente')"
+  ],
+  "requests": [
+    {
+      "name": "GET /api/fixed-bills",
+      "method": "GET",
+      "path": "/api/fixed-bills",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "GET /api/fixed-bills/:id",
+      "method": "GET",
+      "path": "/api/fixed-bills/cpu-conta-fixa",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "POST /api/fixed-bills",
+      "method": "POST",
+      "path": "/api/fixed-bills",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "name": "[TEST] Conta {i}",
+        "amountCents": 12990,
+        "dueDay": 18,
+        "paymentMethod": "boleto",
+        "categoryId": "cpu-cat-contas",
+        "spendType": "fixos",
+        "remind3Days": true
+      }
+    },
+    {
+      "name": "PATCH /api/fixed-bills/:id (recalcula a pendente do ciclo atual)",
+      "method": "PATCH",
+      "path": "/api/fixed-bills/cpu-conta-fixa",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "corpos": [
+        {
+          "dueDay": 20
+        },
+        {
+          "dueDay": 21
+        }
+      ]
+    },
+    {
+      "name": "GET /api/transactions/:id (detalhe com a conta fixa)",
+      "method": "GET",
+      "path": "/api/transactions/cpu-marca-1",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "PUT /api/transactions/:id/fixed-bill ligar (lar com 1.500 iguais em dois ciclos: marca todos e refaz as ocorrências)",
+      "method": "PUT",
+      "path": "/api/transactions/cpu-marca-1/fixed-bill",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "fixedBillId": "nova"
+      }
+    },
+    {
+      "name": "PUT /api/transactions/:id/fixed-bill só este pagamento",
+      "method": "PUT",
+      "path": "/api/transactions/cpu-marca-1/fixed-bill",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "fixedBillId": null,
+        "scope": "transacao"
+      }
+    },
+    {
+      "name": "PUT /api/transactions/:id/fixed-bill não é conta fixa (tira as transações, apaga ocorrências, arquiva)",
+      "method": "PUT",
+      "path": "/api/transactions/cpu-marca-1/fixed-bill",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "fixedBillId": null,
+        "scope": "conta"
+      }
+    },
+    {
+      "name": "GET /api/cycle/payments (este ciclo, primeira página de 50)",
+      "method": "GET",
+      "path": "/api/cycle/payments?ciclo=atual",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "GET /api/cycle/payments (ciclo anterior)",
+      "method": "GET",
+      "path": "/api/cycle/payments?ciclo=anterior",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "DELETE /api/fixed-bills/:id",
+      "method": "DELETE",
+      "path": "/api/fixed-bills/cpu-conta-extra",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    },
+    {
+      "name": "importação de 100 transações com o pipeline, incluindo o passo das contas fixas (as 100 casam com a conta CPU-LOJA)",
+      "method": "POST",
+      "path": "/api/cpu/importa-100",
+      "headers": {
+        "cookie": "{sessao}"
+      }
+    }
+  ]
+}

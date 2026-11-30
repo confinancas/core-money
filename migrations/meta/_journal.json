@@ -106,6 +106,13 @@
       "when": 1794439415595,
       "tag": "0014_fixed-income-receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1795914492019,
+      "tag": "0015_fixed-bills",
+      "breakpoints": true
     }
   ]
 }
