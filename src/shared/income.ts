@@ -206,3 +206,46 @@ export function applyClassificationDelta(
   ajusta(nova, 1);
   return { rendas, variavelCents };
 }
+
+// Renda do ciclo como a API devolve (TASK-0902), lida também pela tela Renda (TASK-0904).
+export type ReciboDaRenda = {
+  id: string;
+  receivedOn: string;
+  amountCents: number;
+  confirmedBy: "extrato" | "regra" | "pessoa";
+  manual: boolean;
+  transactionId: string | null;
+  movement: string | null;
+  customName: string | null;
+  counterpartyName: string | null;
+  cardInstitution: string | null;
+};
+
+export type RendaDoCiclo = {
+  id: string;
+  name: string;
+  currency: "BRL" | "USD";
+  amountCents: number;
+  usualDay: number;
+  arrival: string;
+  statementText: string | null;
+  keptUsdIsInvestment: boolean;
+  received: boolean;
+  expectedBrlCents: number | null;
+  broughtCents: number;
+  keptCents: number;
+  fx: { rateE4: number; rate: string; date: string } | null;
+  fxPending: boolean;
+  receipts: ReciboDaRenda[];
+};
+
+export type RendaDoCicloResposta = {
+  cycleKey: string;
+  startsOn: string;
+  endsOn: string;
+  totalCents: number;
+  brazilSalariesCents: number;
+  variableCents: number;
+  keptUsdInvestedCents: number;
+  fixedIncomes: RendaDoCiclo[];
+};

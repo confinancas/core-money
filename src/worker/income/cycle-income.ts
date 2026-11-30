@@ -1,4 +1,11 @@
-import { type RendaNoCiclo, summarizeCycleIncome, ultimaCotacao } from "../../shared/income";
+import {
+  type ReciboDaRenda,
+  type RendaDoCiclo,
+  type RendaDoCicloResposta,
+  type RendaNoCiclo,
+  summarizeCycleIncome,
+  ultimaCotacao,
+} from "../../shared/income";
 import type { Db } from "../db/client";
 
 // Renda do ciclo (TASK-0902): um lote de quatro leituras (o ciclo, as rendas do ciclo, os recebimentos com a transação
@@ -35,47 +42,7 @@ const SQL_VARIAVEL = `SELECT COALESCE(SUM(amount_cents), 0) AS total FROM transa
   WHERE household_id = ? AND cycle_key = ? AND hidden = 0 AND removed_at IS NULL
     AND (income_kind = 'variavel' OR (income_kind IS NULL AND movement = 'rendimento'))`;
 
-export type ReciboDaRenda = {
-  id: string;
-  receivedOn: string;
-  amountCents: number;
-  confirmedBy: "extrato" | "regra" | "pessoa";
-  manual: boolean;
-  transactionId: string | null;
-  movement: string | null;
-  customName: string | null;
-  counterpartyName: string | null;
-  cardInstitution: string | null;
-};
-
-export type RendaDoCiclo = {
-  id: string;
-  name: string;
-  currency: "BRL" | "USD";
-  amountCents: number;
-  usualDay: number;
-  arrival: string;
-  statementText: string | null;
-  keptUsdIsInvestment: boolean;
-  received: boolean;
-  expectedBrlCents: number | null;
-  broughtCents: number;
-  keptCents: number;
-  fx: { rateE4: number; rate: string; date: string } | null;
-  fxPending: boolean;
-  receipts: ReciboDaRenda[];
-};
-
-export type RendaDoCicloResposta = {
-  cycleKey: string;
-  startsOn: string;
-  endsOn: string;
-  totalCents: number;
-  brazilSalariesCents: number;
-  variableCents: number;
-  keptUsdInvestedCents: number;
-  fixedIncomes: RendaDoCiclo[];
-};
+export type { ReciboDaRenda, RendaDoCiclo, RendaDoCicloResposta };
 
 type LinhaDeRenda = {
   id: string;
