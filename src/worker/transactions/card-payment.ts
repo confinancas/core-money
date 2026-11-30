@@ -4,6 +4,7 @@ import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { reconcileHousehold } from "../bank/classify";
 import { applyRuleToPendingStmt, type RegraParaAplicar } from "../categorization/apply";
 import type { Db } from "../db/client";
+import { unlinkTransactionStmts } from "../fixed-bills/service";
 import { getRuleContextForTransaction, type RegraLida, upsertRuleStmts } from "../rules/repo";
 import { applyDefaultSpendTypeStmt } from "../spend-types/derive";
 import { MOVIMENTOS_DE_SAIDA } from "./detail";
@@ -35,6 +36,8 @@ type LinhaDoPagamento = {
   amount_cents: number;
   card_id: string | null;
   hidden: number;
+  fixed_bill_id: string | null;
+  cycle_key: string | null;
 };
 
 export async function marcarPagamentoDeCartao(
@@ -52,7 +55,7 @@ export async function marcarPagamentoDeCartao(
 
   const linha = await db.$client
     .prepare(
-      `SELECT movement, movement_original, amount_cents, card_id, hidden FROM transactions
+      `SELECT movement, movement_original, amount_cents, card_id, hidden, fixed_bill_id, cycle_key FROM transactions
        WHERE id = ? AND household_id = ? AND removed_at IS NULL`,
     )
     .bind(transactionId, householdId)
@@ -87,6 +90,17 @@ export async function marcarPagamentoDeCartao(
   let indiceDaAplicacao: number | null = null;
 
   if (isCardPayment) {
+    // Conta fixa (TASK-0406): a transacao sai da conta e a ocorrencia do ciclo dela volta a pendente (ou fica com a que sobrou).
+    if (linha.fixed_bill_id !== null) {
+      comandos.push(
+        ...unlinkTransactionStmts(db, {
+          householdId,
+          billId: linha.fixed_bill_id,
+          transactionId,
+          cycleKey: linha.cycle_key,
+        }),
+      );
+    }
     // Sai do tipo padrao (origem "padrao"); escolhido e regra ficam como estao.
     comandos.push(
       db.$client

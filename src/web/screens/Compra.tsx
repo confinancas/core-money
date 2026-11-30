@@ -21,12 +21,19 @@ import { ApiError } from "../lib/api";
 import { CardPaymentToggle } from "./transaction/CardPaymentToggle";
 import { CategoryCard } from "./transaction/CategoryCard";
 import { DetailRows } from "./transaction/DetailRows";
+import { FixedBillToggle } from "./transaction/FixedBillToggle";
 import { HideToggle } from "./transaction/HideToggle";
 import { PaymentNotice } from "./transaction/PaymentNotice";
 import { QueueFooter } from "./transaction/QueueFooter";
 import { SpendTypePicker } from "./transaction/SpendTypePicker";
 import { type ResultadoDoNome, TitleCard } from "./transaction/TitleCard";
-import { podeOcultar, rotuloDoPagamento, temTipoDeGasto, tituloDaCompra } from "./transaction/view-model";
+import {
+  podeOcultar,
+  podeSerContaFixa,
+  rotuloDoPagamento,
+  temTipoDeGasto,
+  tituloDaCompra,
+} from "./transaction/view-model";
 
 // Compra (TASK-0403): o detalhe de uma compra do cartão, ou de uma saída da conta (débito, boleto, outra). Nome próprio,
 // categoria, tipo e ocultar. Cada mudança grava na hora, com atualização otimista; se o servidor recusa ou cai, o
@@ -212,6 +219,9 @@ export function Compra() {
           aoSalvarNome={salvarNome}
           matchLabel={matchLabel}
           aoAlternarPagamento={alternarPagamento}
+          aoMudarContaFixa={(conta) =>
+            setDados((atual) => (atual === null ? atual : { ...atual, fixedBill: conta }))
+          }
           fila={emFila ? fila.estado : null}
           aoProximo={() => void irParaProximo()}
         />
@@ -230,6 +240,7 @@ function Corpo({
   aoAlternarOcultar,
   aoSalvarNome,
   aoAlternarPagamento,
+  aoMudarContaFixa,
   fila,
   aoProximo,
   matchLabel,
@@ -243,6 +254,7 @@ function Corpo({
   aoAlternarOcultar: (oculta: boolean) => void;
   aoSalvarNome: (nome: string | null, comRegra: boolean) => Promise<ResultadoDoNome>;
   aoAlternarPagamento: (ligada: boolean) => void;
+  aoMudarContaFixa: (conta: { id: string; name: string } | null) => void;
   matchLabel: string | null;
   fila: { faltam: number; position: number | null; total: number } | null;
   aoProximo: () => void;
@@ -261,6 +273,14 @@ function Corpo({
         )}
         {temTipoDeGasto(dados) && (
           <SpendTypePicker detalhe={dados} erro={erros.tipo ?? null} aoEscolher={aoEscolherTipo} />
+        )}
+        {podeSerContaFixa(dados) && (
+          <FixedBillToggle
+            transacaoId={dados.id}
+            fixedBill={dados.fixedBill}
+            noCartao={dados.card !== null}
+            aoMudar={aoMudarContaFixa}
+          />
         )}
       </div>
 

@@ -275,7 +275,7 @@ describe("caminho feliz e fila", () => {
     expect((await ler(id)).category_id).toBe(categoria);
   });
 
-  it("a importação enfileira só o que pede sugestão e marca o histórico, em duas idas", async () => {
+  it("a importação enfileira só o que pede sugestão e marca o histórico, em duas idas (mais a leitura do matcher)", async () => {
     const lar = await criarLar();
     await ciclos(lar);
     const saida = await compra(lar, "SAIDA SEM REGRA", { cicloKey: "2026-08" });
@@ -288,7 +288,8 @@ describe("caminho feliz e fila", () => {
       [saida, entradaSemTipo, entradaComTipo],
       AGORA,
     );
-    expect(meter.calls).toBeLessThanOrEqual(2);
+    // +1: leitura do matcher de contas fixas (TASK-0406)
+    expect(meter.calls).toBeLessThanOrEqual(3);
     expect(await naFila(saida)).toBe(1);
     expect(await naFila(entradaSemTipo)).toBe(1);
     expect(await naFila(entradaComTipo)).toBe(0);

@@ -37,6 +37,7 @@ const DETALHE = {
   origin: null,
   cardWouldAccept: false,
   isCardPayment: false,
+  fixedBill: null,
   canMarkCardPayment: false,
 };
 

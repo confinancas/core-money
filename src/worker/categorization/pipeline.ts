@@ -2,6 +2,7 @@ import { INCOME_CANDIDATE_MOVEMENTS, needsCategory, needsIncome } from "../../sh
 import { COUNTERPARTY_KEY_SQL, chaveVazia, type RuleScope } from "../../shared/rule-match";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import type { Db } from "../db/client";
+import { linkKnownPayments } from "../fixed-bills/matcher";
 import { type CandidataDeEntrada, casamentosDoExtrato, type RendaDoExtrato } from "../income/casamento-puro";
 import { classifyIncomeStmts, opcaoDoTipo } from "../income/classification";
 import { escritasDosCasamentos, SQL_RENDAS_DO_EXTRATO } from "../income/statement-match";
@@ -9,8 +10,9 @@ import { applyRuleToTransactionStmt, type RegraParaAplicar } from "./apply";
 import { enqueuePendingStmt, markBackfillStmt } from "./queue";
 
 // Pipeline de regras na importação (TASK-0302). Chamado pelo afterIngest, depois da classificação e do ciclo, só com os
-// ids inseridos. No máximo 2 idas ao D1: uma leitura (as linhas, os casamentos e o ciclo anterior, num lote) e uma
-// escrita (as regras, a marca do histórico e a fila da categorização, TASK-0303).
+// ids inseridos. Idas ao D1: duas aqui (uma leitura (as linhas, os casamentos e o ciclo anterior, num lote) e uma
+// escrita (as regras, a marca do histórico e a fila da categorização, TASK-0303), mais as do matcher de contas fixas
+// (TASK-0406): 1 leitura sempre e 1 escrita só quando alguma transação casa com uma conta. Total: 3 sem conta fixa, 4 com.
 // A decisão de fila e de histórico sai das linhas já lidas, com os predicados de src/shared/categorization.ts: a escrita
 // só recebe os ids decididos (json_each), e não relê a tabela. Assim o custo não cresce com o lar nem com a regra.
 // Escopo remetente fica de fora nesta task (a TASK-0903 o acrescenta). As TASK-0902 e 0903 acrescentam passos aqui.
@@ -238,6 +240,8 @@ export async function processNewTransactions(
   if (historico.length > 0) escritas.push(markBackfillStmt(db, { householdId, transactionIds: historico }));
   if (naFila.length > 0) escritas.push(enqueuePendingStmt(db, { transactionIds: naFila, now }));
   if (escritas.length > 0) await db.$client.batch(escritas);
+  // Contas fixas (TASK-0406): os próximos pagamentos iguais, depois das regras (uma leitura e uma escrita, só com conta ativa).
+  await linkKnownPayments(db, householdId, ids, now);
 
   return { categorizedByRule: [...categorizadas], pending };
 }

@@ -160,7 +160,7 @@ describe("casamento pelo extrato", () => {
     expect((await linhaDaTransacao(transacao))?.fixed_income_id).toBe(longa);
   });
 
-  it("o pipeline faz no máximo 2 idas ao D1 com o passo do extrato", async () => {
+  it("o pipeline faz no máximo 3 idas ao D1 (a terceira é a leitura do matcher) com o passo do extrato", async () => {
     const lar = await criarLar();
     await criarRenda(lar, { nome: "[TEST] Salário", valor: 500000, forma: "auto", texto: "SALARIO" });
     const id = await inserirTransacao(lar, {
@@ -175,7 +175,8 @@ describe("casamento pelo extrato", () => {
       .run();
     const medidor = newMeter();
     await processNewTransactions(createDb(env.DB, medidor), lar.householdId, [id], AGORA);
-    expect(medidor.calls).toBeLessThanOrEqual(2);
+    // +1: leitura do matcher de contas fixas (TASK-0406)
+    expect(medidor.calls).toBeLessThanOrEqual(3);
     expect(await linhaDaTransacao(id)).toMatchObject({ income_kind: "parte_salario" });
   });
 });

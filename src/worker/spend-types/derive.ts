@@ -172,6 +172,7 @@ export function revertAutomaticRuleStmts(
            SELECT x.id AS id, x.establishment_key AS chave, ${contraparteCamada1("x")} AS s
            FROM transactions AS x
            WHERE x.household_id = ? AND ${saidaDeConta("x")} AND x.spend_type_source = 'regra' AND x.spend_type = ?
+             AND x.fixed_bill_id IS NULL
              AND NOT EXISTS (SELECT 1 FROM rules AS cr WHERE cr.id = x.rule_id AND cr.set_spend_type IS NOT NULL)
          ) AS n
          WHERE (CASE WHEN instr(n.chave, ?) > 0 THEN 1 ELSE instr(${contraparteCamada2("n.s")}, ?) > 0 END))`,

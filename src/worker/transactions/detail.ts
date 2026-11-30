@@ -46,7 +46,7 @@ const SQL_DETALHE = `SELECT t.id AS id, t.movement AS movement, t.local_date AS 
     t.account_id AS account_id, abi.institution_name AS account_bank,
     b.closes_on AS bill_closes_on, b.due_on AS bill_due_on,
     t.cycle_key AS cycle_key, k.starts_on AS cycle_starts_on, k.ends_on AS cycle_ends_on,
-    h.cycle_start_day AS dia_do_lar
+    h.cycle_start_day AS dia_do_lar, fb.id AS fixed_bill_id, fb.name AS fixed_bill_name
   FROM transactions AS t
     JOIN households AS h ON h.id = t.household_id
     LEFT JOIN categories AS cat ON cat.id = t.category_id AND cat.household_id = t.household_id
@@ -59,6 +59,7 @@ const SQL_DETALHE = `SELECT t.id AS id, t.movement AS movement, t.local_date AS 
     LEFT JOIN pluggy_connections AS pc ON pc.id = abi.connection_id
     LEFT JOIN bills AS b ON b.id = t.bill_id
     LEFT JOIN cycles AS k ON k.household_id = t.household_id AND k.key = t.cycle_key
+    LEFT JOIN fixed_bills AS fb ON fb.id = t.fixed_bill_id AND fb.household_id = t.household_id
   WHERE t.id = ? AND t.household_id = ? AND t.removed_at IS NULL`;
 
 type LinhaDoDetalhe = {
@@ -100,6 +101,8 @@ type LinhaDoDetalhe = {
   cycle_starts_on: string | null;
   cycle_ends_on: string | null;
   dia_do_lar: number | null;
+  fixed_bill_id: string | null;
+  fixed_bill_name: string | null;
 };
 
 const stmtDetalhe = (db: Db, householdId: string, id: string): D1PreparedStatement =>
@@ -219,6 +222,10 @@ export function paraDetalhe(linha: LinhaDoDetalhe): DetalheDaCompra {
     cardWouldAccept: linha.card_would_accept === 1,
     isCardPayment: pagamentoDeCartao,
     canMarkCardPayment: podeMarcarPagamento,
+    fixedBill:
+      linha.fixed_bill_id !== null && linha.fixed_bill_name !== null
+        ? { id: linha.fixed_bill_id, name: linha.fixed_bill_name }
+        : null,
   };
 }
 

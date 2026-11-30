@@ -26,6 +26,7 @@ import { type ValidacaoDaChave, validateClaudeKey } from "./providers/anthropic"
 import { authRoutes } from "./routes/auth";
 import { cartoesRoutes } from "./routes/cards";
 import { devicesRoutes } from "./routes/devices";
+import { contasFixasRoutes, marcaDeContaFixaRoutes, pagamentosDoCicloRoutes } from "./routes/fixed-bills";
 import { healthRoute } from "./routes/health";
 import { householdRoutes } from "./routes/household";
 import { invitesRoutes } from "./routes/invites";
@@ -136,6 +137,9 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/transactions", classificacaoDeEntradaRoutes(resolverDaSessao, options.agora));
   app.route("/categorization", categorizacaoRoutes(resolverDaSessao, options.agora));
   app.route("/transactions", transacoesDetalheRoutes(resolverDaSessao, options.agora));
+  app.route("/transactions", marcaDeContaFixaRoutes(resolverDaSessao, options.agora));
+  app.route("/fixed-bills", contasFixasRoutes(resolverDaSessao, options.agora));
+  app.route("/cycle", pagamentosDoCicloRoutes(resolverDaSessao, options.agora));
   app.route("/cards", cartoesRoutes(resolverDaSessao, options.agora));
   app.route("/spend-types", tiposDeGastoRoutes(resolverDaSessao, options.agora));
   app.route("/fixed-incomes", fixedIncomesRoutes(resolverDaSessao, options.agora));

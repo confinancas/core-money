@@ -315,7 +315,7 @@ describe("pipeline: o que não entra na categoria", () => {
 });
 
 describe("custo do pipeline e da gravação", () => {
-  it("pipeline com 100 transações: no máximo 2 chamadas ao D1, e nenhum comando com mais de 100 parâmetros", async () => {
+  it("pipeline com 100 transações: no máximo 3 chamadas ao D1, e nenhum comando com mais de 100 parâmetros", async () => {
     const lar = await criarLar();
     await criarRegra(lar, {
       scope: "estabelecimento",
@@ -340,11 +340,41 @@ describe("custo do pipeline e da gravação", () => {
     );
 
     expect(resultado.categorizedByRule).toHaveLength(100);
-    expect(medidor.calls).toBeLessThanOrEqual(2);
+    // +1: leitura do matcher de contas fixas (TASK-0406)
+    expect(medidor.calls).toBeLessThanOrEqual(3);
     expect(espiado.maiorComando()).toBeLessThanOrEqual(100);
     console.info(
       `[medicao] pipeline 100 transações: calls=${medidor.calls} statements=${medidor.statements} rowsRead=${medidor.rowsRead} rowsWritten=${medidor.rowsWritten} maiorComando=${espiado.maiorComando()}`,
     );
+  });
+
+  it("pipeline com 100 transações que casam com uma conta fixa ativa: no máximo 4 chamadas (a leitura e a escrita do matcher)", async () => {
+    const lar = await criarLar();
+    await env.DB.prepare(
+      "INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, match_scope, match_value, remind_3_days) VALUES ('conta-lote', ?, '[TEST] Lote', 1000, NULL, 'cartao', 'marcada', 'estabelecimento', 'CONTA LOTE', 0)",
+    )
+      .bind(lar.householdId)
+      .run();
+    await inserirComprasEmLote(lar, 100, "CONTA LOTE");
+    const ids = (
+      await env.DB.prepare("SELECT id FROM transactions WHERE household_id = ? ORDER BY id")
+        .bind(lar.householdId)
+        .all<{ id: string }>()
+    ).results.map((linha) => linha.id);
+    const medidor = newMeter();
+    const espiado = espiaDeParametros(env.DB);
+    await processNewTransactions(createDb(espiado.env, medidor), lar.householdId, ids, AGORA);
+    expect(
+      (
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM transactions WHERE fixed_bill_id = 'conta-lote'",
+        ).first<{
+          n: number;
+        }>()
+      )?.n,
+    ).toBe(100);
+    expect(medidor.calls).toBeLessThanOrEqual(4);
+    expect(espiado.maiorComando()).toBeLessThanOrEqual(100);
   });
 
   it("gravação de 200 linhas com a regra ativa, inteira (gravação, classificação, ciclo e regras)", async () => {
