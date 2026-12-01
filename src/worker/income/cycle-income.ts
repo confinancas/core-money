@@ -12,7 +12,8 @@ import type { Db } from "../db/client";
 // e a soma da variável) e a conta pura de src/shared/income.ts. Nada de soma por JavaScript sobre o lar inteiro: só o
 // que é do ciclo entra nas leituras.
 
-const SQL_CICLO = "SELECT key, starts_on, ends_on FROM cycles WHERE household_id = ? AND key = ?";
+const SQL_CICLO =
+  "SELECT key, starts_on, ends_on, income_snapshot_json FROM cycles WHERE household_id = ? AND key = ?";
 
 // Rendas ativas, e as arquivadas que têm recebimento no ciclo (o que já foi recebido continua contando no seu ciclo).
 const SQL_RENDAS = `SELECT f.id AS id, f.name AS name, f.currency AS currency, f.amount_cents AS amount_cents,
@@ -69,6 +70,17 @@ type LinhaDeRecebimento = {
   card_institution: string | null;
 };
 
+// O previsto de cada renda gravado na fotografia (TASK-0803). Valor inválido é ignorado: vale o cálculo de hoje.
+function previstosCongelados(json: string | null): Record<string, number | undefined> {
+  if (json === null) return {};
+  try {
+    const lido: unknown = JSON.parse(json);
+    return typeof lido === "object" && lido !== null ? (lido as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
 const quemConfirmou = (confirmadoPor: string): ReciboDaRenda["confirmedBy"] =>
   confirmadoPor === "extrato" || confirmadoPor === "regra" ? confirmadoPor : "pessoa";
 
@@ -84,9 +96,10 @@ export async function computeCycleIncome(
     db.$client.prepare(SQL_VARIAVEL).bind(householdId, cycleKey),
   ]);
   const ciclo = (cicloLido?.results ?? [])[0] as
-    | { key: string; starts_on: string; ends_on: string }
+    | { key: string; starts_on: string; ends_on: string; income_snapshot_json: string | null }
     | undefined;
   if (!ciclo) return null;
+  const congelados = previstosCongelados(ciclo.income_snapshot_json);
 
   const recebimentos = (recebimentosLidos?.results ?? []) as LinhaDeRecebimento[];
   const porRenda = new Map<string, LinhaDeRecebimento[]>();
@@ -108,6 +121,7 @@ export async function computeCycleIncome(
       recebidoCents: grupo.reduce((soma, recebimento) => soma + recebimento.amount_cents, 0),
       recebimentos: grupo.length,
       fxRate: comCotacao?.fx_rate ?? null,
+      previstoCongeladoCents: congelados[renda.id],
     };
   });
 

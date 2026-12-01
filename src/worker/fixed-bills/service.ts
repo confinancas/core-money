@@ -161,8 +161,12 @@ type LinhaParaOcorrencia = {
 };
 
 // Uma ocorrência por conta ativa no ciclo, com a previsão do ciclo anterior. Idempotente (índice único). Se uma
-// transação já ligada cai neste ciclo, a ocorrência nasce paga.
-export async function ensureOccurrences(db: Db, householdId: string, ciclo: Ciclo): Promise<void> {
+// transação já ligada cai neste ciclo, a ocorrência nasce paga. Devolve as que criou (a TASK-0803 soma a previsão sem ler de novo).
+export async function ensureOccurrences(
+  db: Db,
+  householdId: string,
+  ciclo: Ciclo,
+): Promise<{ fixedBillId: string; expectedCents: number }[]> {
   const lidas = await db.$client
     .prepare(
       `WITH prev AS (SELECT key FROM cycles WHERE household_id = ? AND ends_on < ? ORDER BY starts_on DESC LIMIT 1)
@@ -181,13 +185,16 @@ export async function ensureOccurrences(db: Db, householdId: string, ciclo: Cicl
     .bind(householdId, ciclo.startsOn, ciclo.key, householdId, ciclo.key)
     .all();
   const linhas = lidas.results as LinhaParaOcorrencia[];
-  if (linhas.length === 0) return;
+  if (linhas.length === 0) return [];
+  const previstos = linhas.map((linha) =>
+    projectedCents(linha.amount_cents, {
+      linkedCents: linha.linked,
+      paidWithoutTransactionCents: linha.manual,
+    }),
+  );
   await db.$client.batch(
-    linhas.map((linha) => {
-      const esperado = projectedCents(linha.amount_cents, {
-        linkedCents: linha.linked,
-        paidWithoutTransactionCents: linha.manual,
-      });
+    linhas.map((linha, i) => {
+      const esperado = previstos[i] as number;
       const [paidOn, paidTx] =
         linha.atual === null ? [null, null] : (linha.atual.split("|") as [string, string]);
       return db.$client
@@ -207,6 +214,7 @@ export async function ensureOccurrences(db: Db, householdId: string, ciclo: Cicl
         );
     }),
   );
+  return linhas.map((linha, i) => ({ fixedBillId: linha.id, expectedCents: previstos[i] as number }));
 }
 
 // Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma conta do lar.

@@ -52,6 +52,8 @@ export type RendaNoCiclo = {
   recebidoCents: number;
   recebimentos: number;
   fxRate: number | null;
+  // Previsto congelado pela fotografia do ciclo seguinte (TASK-0803); sem ele, vale o cálculo de hoje.
+  previstoCongeladoCents?: number;
 };
 
 export type ResumoDaRenda = {
@@ -85,7 +87,7 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
       return {
         id: renda.id,
         received,
-        expectedBrlCents: renda.amountCents,
+        expectedBrlCents: renda.previstoCongeladoCents ?? renda.amountCents,
         broughtCents: trazido,
         keptCents: 0,
         fxPending: false,
@@ -105,7 +107,7 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
       };
     }
 
-    const previsto = usdToBrlCents(renda.amountCents, renda.fxRate);
+    const previsto = renda.previstoCongeladoCents ?? usdToBrlCents(renda.amountCents, renda.fxRate);
     const ficou = received && renda.keptUsdIsInvestment ? Math.max(0, previsto - trazido) : 0;
     const trazidoNaRenda = received ? trazido : 0;
     return {
