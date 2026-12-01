@@ -296,10 +296,10 @@ export function registrarEtapasDeMedicao(rotas: Hono<AppEnv>): void {
     }),
   );
 
-  // As mensagens reais da fila (TASK-0208), cada uma inteira, sobre o run preparado, pelo seq da mensagem: com 100 linhas
-  // por fatia, a de gravação é a seq 2 (fase transacoes), as de classificação as seq 3 a 6 (fase classificacao, 25 ids
-  // cada) e a pós-gravação a seq 7 (fase pos_gravacao); a segunda fatia de 100 linhas segue em 8 a 13. Repetida, a fila
-  // já andou: 409. A resposta diz a fase que a mensagem rodou.
+  // As mensagens reais da fila (TASK-0208), cada uma inteira, sobre o run preparado, pelo seq da mensagem: com 80 linhas
+  // por fatia e 20 ids por classificação, a de gravação é a seq 2 (fase transacoes), as de classificação as seq 3 a 6
+  // (fase classificacao) e a pós-gravação a seq 7 (fase pos_gravacao); as fatias seguintes vêm depois, na mesma ordem.
+  // Repetida, a fila já andou: 409. A resposta diz a fase que a mensagem rodou.
   rotas.post("/sync-slice/mensagem/:seq", async (c) => {
     const seq = Number(c.req.param("seq"));
     if (!Number.isInteger(seq) || seq < 2)

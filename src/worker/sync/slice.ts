@@ -60,7 +60,8 @@ const gravacao = () => import("../bank/repository");
 
 // Linhas gravadas por fatia de transações; a página grande entra em várias fatias. Um número só: cada mensagem da fila
 // (a de gravação, as de classificação e a pós-gravação, TASK-0208) tem de ficar abaixo de 10 ms de CPU, e é a medição que o escolhe.
-export const LINHAS_POR_FATIA = 100;
+// Com 100, a gravação ficou com mediana de 10 a 10,5 ms em duas medições (2026-11-30 e 2026-12-01).
+export const LINHAS_POR_FATIA = 80;
 // Cartões por fatia de faturas.
 export const CARTOES_POR_FATIA = 3;
 // Atrasos da repetição, em segundos, nas tentativas 1, 2 e 3. Na quarta falha, o banco fica instável.
