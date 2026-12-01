@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
 import { GreenTop } from "@/components/ui/green-top";
@@ -56,7 +56,9 @@ export function TiposGasto() {
   const [falhou, setFalhou] = useState(false);
   const [percentuais, setPercentuais] = useState<PlannedPercentages | null>(null);
   const [estadoDoSalvar, setEstadoDoSalvar] = useState<"parado" | "salvo" | "erro">("parado");
-  const gravado = useRef<PlannedPercentages | null>(null);
+  // O que o servidor guardou. É estado (e não ref) para o efeito de gravar rodar de novo quando a resposta chega e a
+  // tela já mudou (um toque feito durante o PATCH que voltou ao valor antigo).
+  const [gravado, setGravado] = useState<PlannedPercentages | null>(null);
 
   const [categoria, setCategoria] = useState<CategoriaDeTipo | null>(null);
   const [tipoEscolhido, setTipoEscolhido] = useState<SpendType | typeof PADRAO>(PADRAO);
@@ -78,7 +80,7 @@ export function TiposGasto() {
       setDados(resposta);
       if (inicial) {
         setPercentuais(resposta.percentages);
-        gravado.current = resposta.percentages;
+        setGravado(resposta.percentages);
       }
     } catch {
       setFalhou(true);
@@ -91,13 +93,13 @@ export function TiposGasto() {
 
   // Grava sozinho 600 ms depois do último toque. Soma acima de 100: não grava nada (o aviso aparece).
   useEffect(() => {
-    if (percentuais === null || gravado.current === null) return;
-    if (iguais(percentuais, gravado.current) || sumPlanned(percentuais) > 100) return;
+    if (percentuais === null || gravado === null) return;
+    if (iguais(percentuais, gravado) || sumPlanned(percentuais) > 100) return;
     const alvo = percentuais;
     const timer = setTimeout(() => {
       savePercentages(alvo).then(
         () => {
-          gravado.current = alvo;
+          setGravado(alvo);
           setEstadoDoSalvar("salvo");
           void carregar(false);
         },
@@ -105,7 +107,7 @@ export function TiposGasto() {
       );
     }, ATRASO_DO_SALVAR_MS);
     return () => clearTimeout(timer);
-  }, [percentuais, carregar]);
+  }, [percentuais, gravado, carregar]);
 
   if (dados === null || percentuais === null) {
     return (

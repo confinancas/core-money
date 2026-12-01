@@ -57,6 +57,7 @@ describe("despachante: uma tarefa pesada por execução", () => {
       "retomar-importacoes",
       "atribuir-ciclos",
       "cotacao-dolar",
+      "fotografia-do-ciclo",
       "agendar-sincronizacao",
       "categorizacao",
     ]);
