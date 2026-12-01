@@ -15,7 +15,8 @@ const PENDENTES = `
   SELECT 'conta' AS kind, o.id AS id, o.cycle_key AS cycle_key, o.due_on AS due_on, o.expected_cents AS amount_cents
   FROM fixed_bill_occurrences AS o
   JOIN fixed_bills AS fb ON fb.id = o.fixed_bill_id
-  WHERE fb.household_id = ? AND o.status = 'pendente' AND o.cycle_key <= ? AND fb.payment_method <> 'cartao'`;
+  WHERE fb.household_id = ? AND o.status = 'pendente' AND o.cycle_key <= ? AND fb.payment_method <> 'cartao'
+    AND fb.archived_at IS NULL`;
 
 export const pendingPayablesListSql = `SELECT kind, id, cycle_key, due_on, amount_cents FROM (${PENDENTES})
   ORDER BY due_on IS NULL, due_on, id`;

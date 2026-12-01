@@ -145,6 +145,11 @@ describe("buildCycleSummary", () => {
     expect(sem.prevCycleKey).toBeNull();
   });
 
+  it("U4: com o gasto do mesmo dia do ciclo anterior negativo (estornos maiores que as compras), deltaPct é nulo", () => {
+    const r = buildCycleSummary(entrada({ prevSameDaySpentCents: -500, spentToDateCents: 1000 }), DIA_1);
+    expect(r.pace).toMatchObject({ prevSameDaySpentCents: -500, deltaPct: null });
+  });
+
   it("cenário 10: dia 31 contra um anterior de 28 dias cai no último dia do anterior", () => {
     const curto = { key: "2026-09", startsOn: "2026-09-11", endsOn: "2026-10-08" };
     const resumo = buildCycleSummary(entrada({ prevCycle: curto }), "2026-11-10");
