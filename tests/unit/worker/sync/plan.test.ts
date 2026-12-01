@@ -118,6 +118,34 @@ describe("lerCursor", () => {
       lidas: 0,
       conferir: false,
       instavelNoPluggy: false,
+      pos: null,
+    });
+  });
+
+  it("guarda e devolve o que a gravação deixa para a pós-gravação (TASK-0208)", () => {
+    const pos = {
+      novas: ["a"],
+      existentes: ["b"],
+      daExecucao: [],
+      classificadas: 2,
+      offsetDepois: 100,
+      paginaDepois: null,
+    };
+    expect(lerCursor(JSON.stringify({ seq: 3, phase: "pos_gravacao", pos }))).toMatchObject({
+      phase: "pos_gravacao",
+      pos,
+    });
+    expect(lerCursor(JSON.stringify({ seq: 3, phase: "classificacao", pos }))).toMatchObject({
+      phase: "classificacao",
+      pos,
+    });
+  });
+
+  it("um cursor de pos_gravacao gravado antes da fase classificacao volta a classificar primeiro", () => {
+    const antigo = { novas: ["a"], existentes: [], daExecucao: [], offsetDepois: null, paginaDepois: null };
+    expect(lerCursor(JSON.stringify({ seq: 3, phase: "pos_gravacao", pos: antigo }))).toMatchObject({
+      phase: "classificacao",
+      pos: { ...antigo, classificadas: 0 },
     });
   });
 });

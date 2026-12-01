@@ -92,6 +92,7 @@ Núcleo dos apps de finanças da Confinanças (o Matrimoney, para casais, e depo
 - **E2E que copia um link:** precisa de `grantPermissions` para a área de transferência; sem isso, a tela mostra o caminho alternativo.
 - **Mutações:** rode a unidade e a integração em comandos separados. A integração ignora os arquivos de unidade, e a bateria junta dá falsa sobrevivência.
 - **Varredura do ciclo:** a varredura exaustiva da transição (`tests/unit/shared/cycle.test.ts`) tem timeout de 30 s, porque passa de 5 s sob o gate.
+- **Dois gates ao mesmo tempo nesta máquina:** com outro worktree rodando testes, os testes pesados (web e `fatia-em-duas-mensagens`) passam de 5 s. Rode o gate com `VITEST_MAX_WORKERS=4`, ou um de cada vez. Os dois testes de importação inteira de `fatia-em-duas-mensagens` têm timeout de 30 s pelo mesmo motivo.
 - **D1 remoto e `pragma_*`:** o D1 remoto recusa `pragma_*` (SQLITE_AUTH). Para ler chaves estrangeiras, use o `CREATE TABLE` em `sqlite_master`.
 - **Batch do Drizzle no D1:** `db.batch()` não aceita `db.run()` com SQL cru. Para SQL cru num batch, use `db.$client.batch(...)`, que é o binding medido.
 - **Configurações:** uma seção nova é um `Section<Nome>.tsx` e uma linha em `sections.ts`, com `tabletColumn` e `desktopColumn`. O layout da tela não muda.

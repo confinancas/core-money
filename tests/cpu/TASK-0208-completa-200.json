@@ -1,0 +1,216 @@
+{
+  "task": "TASK-0208",
+  "esvaziarBanco": true,
+  "sessao": true,
+  "setupSql": [
+    "INSERT INTO invites (id, household_id, kind, token_hash, created_at, used_at) VALUES ('cpu-0204-primeiro-acesso', NULL, 'primeiro_acesso', 'cpu-0204-codigo-ja-usado', '2026-11-10T00:00:00.000Z', '2026-11-10T00:00:00.000Z')",
+    "INSERT INTO households (id, brand, created_at) VALUES ('cpu-lar', 'matrimoney', '2026-11-10T00:00:00.000Z')",
+    "INSERT INTO members (id, household_id, name, email, role, created_at) VALUES ('cpu-membro-1', 'cpu-lar', '[TEST] Pessoa A', 'pessoa.a@example.com', 'titular', '2026-11-10T00:00:00.000Z')"
+  ],
+  "requests": [
+    {
+      "name": "POST preparo (200 linhas; fora da conta da fatia)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/preparo",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 2 (fatia 1: gravação, 80 linhas lidas e gravadas, Meu Pluggy falso)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/2",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 3 (fatia 1: classificação, trecho 1 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/3",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 4 (fatia 1: classificação, trecho 2 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/4",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 5 (fatia 1: classificação, trecho 3 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/5",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 6 (fatia 1: classificação, trecho 4 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/6",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 7 (fatia 1: pós-classificação, ciclo, pipeline e tipo das 80 linhas)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/7",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 8 (fatia 2: gravação, 80 linhas lidas e gravadas, Meu Pluggy falso)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/8",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 9 (fatia 2: classificação, trecho 1 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/9",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 10 (fatia 2: classificação, trecho 2 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/10",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 11 (fatia 2: classificação, trecho 3 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/11",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 12 (fatia 2: classificação, trecho 4 de 4, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/12",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 13 (fatia 2: pós-classificação, ciclo, pipeline e tipo das 80 linhas)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/13",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 14 (fatia 3: gravação, 40 linhas lidas e gravadas, Meu Pluggy falso)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/14",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 15 (fatia 3: classificação, trecho 1 de 2, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/15",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 16 (fatia 3: classificação, trecho 2 de 2, 20 ids)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/16",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    },
+    {
+      "name": "POST mensagem 17 (fatia 3: pós-classificação, ciclo, pipeline e tipo das 40 linhas)",
+      "method": "POST",
+      "path": "/api/dev/sync-slice/mensagem/17",
+      "headers": {
+        "cookie": "{sessao}"
+      },
+      "body": {
+        "rodada": "{i}",
+        "rows": 200
+      }
+    }
+  ]
+}
