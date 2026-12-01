@@ -134,7 +134,13 @@ async function fotografia(): Promise<string> {
   const partes: string[] = [];
   for (const tabela of TABELAS) {
     const linhas = await env.DB.prepare(`SELECT * FROM ${tabela}`).all<Record<string, unknown>>();
-    const normalizadas = (linhas.results ?? []).map((linha) => JSON.stringify(normaliza(linha))).sort();
+    // Colunas que nasceram depois do hash (migrações posteriores) ficam fora: o hash compara o comportamento, não o schema.
+    const normalizadas = (linhas.results ?? [])
+      .map((linha) => {
+        const { income_snapshot_json: _depoisDoHash, ...resto } = linha;
+        return JSON.stringify(normaliza(resto));
+      })
+      .sort();
     partes.push(`${tabela}:${normalizadas.length}\n${normalizadas.join("\n")}`);
   }
   return partes.join("\n--\n");
