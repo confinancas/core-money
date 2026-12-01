@@ -8,6 +8,7 @@ import { bankItemsRoutes } from "./bank/routes";
 import { categoriesRoutes } from "./categories/routes";
 import { categorizacaoRoutes } from "./categorization/routes";
 import { statusRoutes } from "./categorization/status-routes";
+import { cicloResumoRoutes } from "./cycle/routes";
 import { createDb } from "./db/client";
 import { type Meter, newMeter } from "./db/metered-d1";
 import { devRoutes } from "./dev/routes";
@@ -140,6 +141,7 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/transactions", marcaDeContaFixaRoutes(resolverDaSessao, options.agora));
   app.route("/fixed-bills", contasFixasRoutes(resolverDaSessao, options.agora));
   app.route("/cycle", pagamentosDoCicloRoutes(resolverDaSessao, options.agora));
+  app.route("/cycle", cicloResumoRoutes(resolverDaSessao, options.agora));
   app.route("/cards", cartoesRoutes(resolverDaSessao, options.agora));
   app.route("/spend-types", tiposDeGastoRoutes(resolverDaSessao, options.agora));
   app.route("/fixed-incomes", fixedIncomesRoutes(resolverDaSessao, options.agora));
