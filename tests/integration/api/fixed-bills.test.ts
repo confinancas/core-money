@@ -1290,7 +1290,12 @@ describe("rodada 2: pagamento de cartão tira a transação da conta fixa", () =
   it("achado 5: virar 'É pagamento de cartão' devolve a ocorrência a pendente e tira a transação da conta", async () => {
     const lar = await criarLar();
     const tx = await saida(lar, { descricao: "[TEST] PAGTO VIRA FATURA" });
-    const id = await idDaMarca(lar, tx);
+    const id = (
+      (await (await callApi(appDoLar(lar), "POST", "/api/fixed-bills", corpoDaConta)).json()) as {
+        fixedBill: { id: string };
+      }
+    ).fixedBill.id;
+    await marcar(lar, tx, { fixedBillId: id });
     expect((await ocorrencias(id)).find((o) => o.cycle_key === "2026-10")?.status).toBe("paga");
     const resposta = await callApi(appDoLar(lar), "PUT", `/api/transactions/${tx}/card-payment`, {
       isCardPayment: true,
@@ -1302,6 +1307,48 @@ describe("rodada 2: pagamento de cartão tira a transação da conta fixa", () =
       paid_transaction_id: null,
       paid_on: null,
     });
+  });
+});
+
+describe("TASK-0405: pagamento de cartão e a origem da conta fixa", () => {
+  const virarPagamento = (lar: Lar, tx: string) =>
+    callApi(appDoLar(lar), "PUT", `/api/transactions/${tx}/card-payment`, { isCardPayment: true });
+
+  it("conta que nasceu de marcar: deixa de ser conta fixa, e o pagamento e os iguais saem dela", async () => {
+    const lar = await criarLar();
+    const antigo = await saida(lar, { descricao: "[TEST] PAGTO NU", localDate: "2026-09-20" });
+    const tx = await saida(lar, { descricao: "[TEST] PAGTO NU" });
+    const id = await idDaMarca(lar, tx);
+    expect(await ligada(antigo)).toBe(id);
+    const resposta = await virarPagamento(lar, tx);
+    expect(await resposta.json()).toEqual({ isCardPayment: true, alsoMarked: 1 });
+    expect(await ligada(tx)).toBeNull();
+    expect(await ligada(antigo)).toBeNull();
+    expect((await lerTransacao(antigo)).movement).toBe("pagamento_fatura");
+    expect((await contas(lar)).find((c) => c.id === id)?.archived_at).not.toBeNull();
+    expect(await ocorrencias(id)).toEqual([]);
+  });
+
+  it("conta cadastrada à mão: continua ativa, sem os pagamentos que viraram de cartão, e a ocorrência volta a pendente", async () => {
+    const lar = await criarLar();
+    const id = (
+      (await (
+        await callApi(appDoLar(lar), "POST", "/api/fixed-bills", { ...corpoDaConta, name: "Fatura Nu" })
+      ).json()) as { fixedBill: { id: string } }
+    ).fixedBill.id;
+    const antigo = await saida(lar, { descricao: "[TEST] PAGTO NU2", localDate: "2026-09-20" });
+    const tx = await saida(lar, { descricao: "[TEST] PAGTO NU2" });
+    await marcar(lar, tx, { fixedBillId: id });
+    expect(await ligada(antigo)).toBe(id);
+    const resposta = await virarPagamento(lar, tx);
+    expect(await resposta.json()).toEqual({ isCardPayment: true, alsoMarked: 1 });
+    expect(await ligada(tx)).toBeNull();
+    expect(await ligada(antigo)).toBeNull();
+    expect((await lerTransacao(antigo)).movement).toBe("pagamento_fatura");
+    expect((await contas(lar)).find((c) => c.id === id)?.archived_at).toBeNull();
+    const porCiclo = Object.fromEntries((await ocorrencias(id)).map((o) => [o.cycle_key, o]));
+    expect(porCiclo["2026-10"]).toMatchObject({ status: "pendente", paid_transaction_id: null });
+    expect(porCiclo["2026-09"]).toMatchObject({ status: "pendente", paid_transaction_id: null });
   });
 });
 

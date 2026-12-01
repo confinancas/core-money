@@ -437,6 +437,39 @@ export function unlinkTransactionStmts(
   return stmts;
 }
 
+// Tira da conta as transações que viraram pagamento de cartão (os "iguais" marcados junto): cada ocorrência paga por
+// transação fica com a mais recente que sobrou (fora do pagamento de cartão) ou volta a pendente. A paga à mão não muda.
+export function unlinkCardPaymentsStmts(
+  db: Db,
+  entrada: { householdId: string; billId: string },
+): D1PreparedStatement[] {
+  const { householdId, billId } = entrada;
+  const sobram = `FROM transactions AS t WHERE t.household_id = ? AND t.fixed_bill_id = ? AND t.cycle_key = fixed_bill_occurrences.cycle_key
+    AND ${COUNTS_SQL} AND t.movement <> 'pagamento_fatura'`;
+  const ultima = (coluna: string) =>
+    `(SELECT ${coluna} ${sobram} ORDER BY t.local_date DESC, t.id DESC LIMIT 1)`;
+  const doEstado = "fixed_bill_id = ? AND status = 'paga' AND paid_transaction_id IS NOT NULL";
+  return [
+    db.$client
+      .prepare(
+        `UPDATE fixed_bill_occurrences SET paid_transaction_id = ${ultima("t.id")}, paid_on = ${ultima("t.local_date")}
+           WHERE ${doEstado} AND EXISTS (SELECT 1 ${sobram})`,
+      )
+      .bind(householdId, billId, householdId, billId, billId, householdId, billId),
+    db.$client
+      .prepare(
+        `UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL
+           WHERE ${doEstado} AND NOT EXISTS (SELECT 1 ${sobram})`,
+      )
+      .bind(billId, householdId, billId),
+    db.$client
+      .prepare(
+        "UPDATE transactions SET fixed_bill_id = NULL WHERE household_id = ? AND fixed_bill_id = ? AND movement = 'pagamento_fatura'",
+      )
+      .bind(householdId, billId),
+  ];
+}
+
 // "Não é conta fixa": tira todas as transações, apaga as ocorrências e arquiva a conta.
 export function removeBillStmts(
   db: Db,
