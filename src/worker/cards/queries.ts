@@ -28,9 +28,9 @@ const COLUNAS_DO_LANCAMENTO = `t.id AS id, t.original_description AS original_de
   t.hidden AS hidden, t.category_id AS category_id, cat.name AS category_name`;
 
 // Escopo: os cartões conectados do lar. Com cardId, só esse cartão.
-type Escopo = { sql: string; params: unknown[] };
+export type Escopo = { sql: string; params: unknown[] };
 
-function escopoDeCartoes(householdId: string, cardId?: string): Escopo {
+export function escopoDeCartoes(householdId: string, cardId?: string): Escopo {
   const porCartao = cardId === undefined ? "" : " AND c.id = ?";
   return {
     sql: `(SELECT c.id FROM cards AS c JOIN bank_items AS bi ON bi.id = c.bank_item_id JOIN pluggy_connections AS pc ON pc.id = bi.connection_id WHERE pc.household_id = ? AND bi.disconnected_at IS NULL${porCartao})`,
@@ -57,12 +57,12 @@ const sqlTotais = (escopo: Escopo) => `SELECT t.bill_id AS bill_id, -SUM(t.amoun
   GROUP BY t.bill_id`;
 
 // Parcelas da fatura-base: a aberta, ou a última fechada quando não há aberta. Só compras parceladas que contam.
-const sqlParcelasDaBase = (
+export const sqlParcelasDaBase = (
   escopo: Escopo,
 ) => `SELECT t.id AS id, b.card_id AS card_id, t.original_description AS original_description,
     t.custom_name AS custom_name, t.movement AS movement, t.counterparty_name AS counterparty_name,
     t.amount_cents AS amount_cents, t.installment_number AS installment_number, t.installment_total AS installment_total,
-    t.hidden AS hidden
+    t.hidden AS hidden, b.closes_on AS closes_on
   FROM transactions AS t JOIN bills AS b ON b.id = t.bill_id
   WHERE b.card_id IN ${escopo.sql} AND ${COUNTS_SQL} AND t.movement = 'compra' AND t.installment_total > t.installment_number
     AND (b.status = 'aberta' OR (b.status IN ('fechada', 'paga')

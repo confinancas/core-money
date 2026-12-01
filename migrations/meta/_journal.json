@@ -120,6 +120,13 @@
       "when": 1795971494082,
       "tag": "0016_cycle-snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796169405196,
+      "tag": "0017_insights",
+      "breakpoints": true
     }
   ]
 }

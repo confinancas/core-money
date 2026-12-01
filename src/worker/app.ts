@@ -29,6 +29,7 @@ import { cartoesRoutes } from "./routes/cards";
 import { devicesRoutes } from "./routes/devices";
 import { contasFixasRoutes, marcaDeContaFixaRoutes, pagamentosDoCicloRoutes } from "./routes/fixed-bills";
 import { healthRoute } from "./routes/health";
+import { inicioRoutes } from "./routes/home";
 import { householdRoutes } from "./routes/household";
 import { invitesRoutes } from "./routes/invites";
 import { recoveryRoutes } from "./routes/recovery";
@@ -143,6 +144,7 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/cycle", pagamentosDoCicloRoutes(resolverDaSessao, options.agora));
   app.route("/cycle", cicloResumoRoutes(resolverDaSessao, options.agora));
   app.route("/cards", cartoesRoutes(resolverDaSessao, options.agora));
+  app.route("/home", inicioRoutes(resolverDaSessao, options.agora));
   app.route("/spend-types", tiposDeGastoRoutes(resolverDaSessao, options.agora));
   app.route("/fixed-incomes", fixedIncomesRoutes(resolverDaSessao, options.agora));
   // Recebimentos e renda do ciclo (TASK-0902): /api/cycle/income e /api/fixed-incomes/:id/receipts.
