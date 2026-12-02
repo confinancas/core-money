@@ -10,6 +10,7 @@ import { newMeter } from "../db/metered-d1";
 import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { runDailyInsight } from "../insights/daily";
+import { CHAMADAS_DOS_GERADORES, runNotificationGenerators } from "../notifications/run";
 import { runMonthlySummaryJob } from "../reports/ai-summary/job";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
@@ -51,6 +52,12 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     },
   },
   agendarSincronizacao,
+  {
+    // Leve (TASK-0702): os geradores de notificação, depois da sincronização. Fora dos três horários, não lê nada.
+    nome: "notificacoes",
+    pesada: false,
+    executar: (env, agora, db) => runNotificationGenerators(env, agora, CHAMADAS_DOS_GERADORES, db),
+  },
   {
     // Leve (TASK-0703): o Insight do dia, um passo da máquina de estados por lar; até 6 chamadas à Anthropic.
     nome: "insight-do-dia",

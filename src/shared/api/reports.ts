@@ -88,3 +88,25 @@ export const RelatorioDoCicloSchema = z.object({
 
 export type RelatorioDoCiclo = z.infer<typeof RelatorioDoCicloSchema>;
 export type TipoDoRelatorio = z.infer<typeof Tipo>;
+
+// Contrato de GET /api/reports/:cycleKey/pix e /latest/pix (TASK-1003): todos os Pix do ciclo, ocultos inclusive.
+export const PixDoMesSchema = z.object({
+  cycle: z.object({ key: Chave, startsOn: Data, endsOn: Data, closed: z.boolean() }),
+  totalCents: Centavos,
+  count: z.number().int(),
+  cardWouldAcceptCents: Centavos,
+  hiddenCount: z.number().int(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      localDate: Data,
+      categoryName: z.string().nullable(),
+      amountCents: Centavos,
+      cardWouldAccept: z.boolean(),
+      hidden: z.boolean(),
+    }),
+  ),
+});
+
+export type PixDoMes = z.infer<typeof PixDoMesSchema>;

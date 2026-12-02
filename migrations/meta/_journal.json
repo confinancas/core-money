@@ -138,7 +138,14 @@
     {
       "idx": 19,
       "version": "6",
-      "when": 1796177600905,
+      "when": 1796176462143,
+      "tag": "0019_notificacoes-geradores",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796179725036,
       "tag": "0020_ai-batches",
       "breakpoints": true
     }

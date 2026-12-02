@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "25d12425-502e-4f9b-b7f9-b911ab9121b5",
-  "prevId": "ceb608df-a9db-43b9-8afa-a52a39cfc6ba",
+  "id": "c6381219-fd91-458d-ab9e-3b2cf676665d",
+  "prevId": "726186f9-e214-4d6d-8d53-c819ead4699b",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -257,6 +257,128 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "alerts": {
+      "name": "alerts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "threshold": {
+          "name": "threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'proposto'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "answered_at": {
+          "name": "answered_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answered_by": {
+          "name": "answered_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "alerts_household_status_idx": {
+          "name": "alerts_household_status_idx",
+          "columns": [
+            "household_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "alerts_household_id_households_id_fk": {
+          "name": "alerts_household_id_households_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "households",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "alerts_kind_ck": {
+          "name": "alerts_kind_ck",
+          "value": "\"alerts\".\"kind\" IN ('limite_pct')"
+        },
+        "alerts_enabled_ck": {
+          "name": "alerts_enabled_ck",
+          "value": "\"alerts\".\"enabled\" IN (0, 1)"
+        },
+        "alerts_created_by_ck": {
+          "name": "alerts_created_by_ck",
+          "value": "\"alerts\".\"created_by\" IN ('ia', 'member')"
+        },
+        "alerts_status_ck": {
+          "name": "alerts_status_ck",
+          "value": "\"alerts\".\"status\" IN ('proposto', 'ativo', 'recusado', 'desligado')"
+        }
+      }
     },
     "app_secrets": {
       "name": "app_secrets",
@@ -1664,6 +1786,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "notifications_slot": {
+          "name": "notifications_slot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "created_at": {
           "name": "created_at",

@@ -147,6 +147,7 @@ describe("despachar: leves e pesadas", () => {
       ["cotacao-dolar", false],
       ["fotografia-do-ciclo", false],
       ["agendar-sincronizacao", false],
+      ["notificacoes", false],
       ["insight-do-dia", false],
       ["resumo-do-mes", false],
       ["categorizacao", true],
