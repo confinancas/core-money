@@ -217,38 +217,43 @@ export async function ensureOccurrences(
   return linhas.map((linha, i) => ({ fixedBillId: linha.id, expectedCents: previstos[i] as number }));
 }
 
-// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma conta do lar.
-export async function setOccurrencePaid(
-  db: Db,
-  householdId: string,
-  occurrenceId: string,
-  paidOn: string,
-): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ?, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(paidOn, occurrenceId, householdId)
+// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma
+// conta do lar e que não esteja ligada a uma transação (a conferida no extrato não muda). Devolvem se mudou uma linha.
+const DO_LAR_SEM_EXTRATO =
+  "WHERE id = ? AND paid_transaction_id IS NULL AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)";
+
+async function mudarOcorrencia(db: Db, sql: string, ...params: (string | null)[]): Promise<boolean> {
+  const r = await db.$client
+    .prepare(sql)
+    .bind(...params)
     .run();
+  return (r.meta.changes ?? 0) > 0;
 }
 
-export async function setOccurrencePending(db: Db, householdId: string, occurrenceId: string): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(occurrenceId, householdId)
-    .run();
-}
+export const setOccurrencePaid = (db: Db, householdId: string, occurrenceId: string, paidOn: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ? ${DO_LAR_SEM_EXTRATO}`,
+    paidOn,
+    occurrenceId,
+    householdId,
+  );
 
-export async function setOccurrenceSkipped(db: Db, householdId: string, occurrenceId: string): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(occurrenceId, householdId)
-    .run();
-}
+export const setOccurrencePending = (db: Db, householdId: string, occurrenceId: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL ${DO_LAR_SEM_EXTRATO}`,
+    occurrenceId,
+    householdId,
+  );
+
+export const setOccurrenceSkipped = (db: Db, householdId: string, occurrenceId: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL ${DO_LAR_SEM_EXTRATO}`,
+    occurrenceId,
+    householdId,
+  );
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Cadastro à mão
@@ -435,6 +440,39 @@ export function unlinkTransactionStmts(
       .bind(billId, cycleKey, householdId, billId, cycleKey),
   );
   return stmts;
+}
+
+// Tira da conta as transações que viraram pagamento de cartão (os "iguais" marcados junto): cada ocorrência paga por
+// transação fica com a mais recente que sobrou (fora do pagamento de cartão) ou volta a pendente. A paga à mão não muda.
+export function unlinkCardPaymentsStmts(
+  db: Db,
+  entrada: { householdId: string; billId: string },
+): D1PreparedStatement[] {
+  const { householdId, billId } = entrada;
+  const sobram = `FROM transactions AS t WHERE t.household_id = ? AND t.fixed_bill_id = ? AND t.cycle_key = fixed_bill_occurrences.cycle_key
+    AND ${COUNTS_SQL} AND t.movement <> 'pagamento_fatura'`;
+  const ultima = (coluna: string) =>
+    `(SELECT ${coluna} ${sobram} ORDER BY t.local_date DESC, t.id DESC LIMIT 1)`;
+  const doEstado = "fixed_bill_id = ? AND status = 'paga' AND paid_transaction_id IS NOT NULL";
+  return [
+    db.$client
+      .prepare(
+        `UPDATE fixed_bill_occurrences SET paid_transaction_id = ${ultima("t.id")}, paid_on = ${ultima("t.local_date")}
+           WHERE ${doEstado} AND EXISTS (SELECT 1 ${sobram})`,
+      )
+      .bind(householdId, billId, householdId, billId, billId, householdId, billId),
+    db.$client
+      .prepare(
+        `UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL
+           WHERE ${doEstado} AND NOT EXISTS (SELECT 1 ${sobram})`,
+      )
+      .bind(billId, householdId, billId),
+    db.$client
+      .prepare(
+        "UPDATE transactions SET fixed_bill_id = NULL WHERE household_id = ? AND fixed_bill_id = ? AND movement = 'pagamento_fatura'",
+      )
+      .bind(householdId, billId),
+  ];
 }
 
 // "Não é conta fixa": tira todas as transações, apaga as ocorrências e arquiva a conta.

@@ -32,6 +32,7 @@ import { healthRoute } from "./routes/health";
 import { inicioRoutes } from "./routes/home";
 import { householdRoutes } from "./routes/household";
 import { invitesRoutes } from "./routes/invites";
+import { contasDoMesRoutes, ocorrenciasDeContaRoutes } from "./routes/payables";
 import { recoveryRoutes } from "./routes/recovery";
 import { settingsRoutes } from "./routes/settings";
 import { setupRoutes } from "./routes/setup";
@@ -143,6 +144,8 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/fixed-bills", contasFixasRoutes(resolverDaSessao, options.agora));
   app.route("/cycle", pagamentosDoCicloRoutes(resolverDaSessao, options.agora));
   app.route("/cycle", cicloResumoRoutes(resolverDaSessao, options.agora));
+  app.route("/cycle", contasDoMesRoutes(resolverDaSessao, options.agora));
+  app.route("/fixed-bill-occurrences", ocorrenciasDeContaRoutes(resolverDaSessao, options.agora));
   app.route("/cards", cartoesRoutes(resolverDaSessao, options.agora));
   app.route("/home", inicioRoutes(resolverDaSessao, options.agora));
   app.route("/spend-types", tiposDeGastoRoutes(resolverDaSessao, options.agora));

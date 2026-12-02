@@ -413,6 +413,22 @@ describe("S4 — conta fixa arquivada com ocorrência pendente de ciclo antigo",
   });
 });
 
+describe("TASK-0405 — conta fixa arquivada com ocorrência pendente no ciclo atual", () => {
+  it("não entra no recurring.pendingCents do resumo nem no depósito", async () => {
+    const lar = await prepararLar(1000000);
+    const ativa = await criarConta(lar.householdId, "[TEST] Água", 8000, "fixos");
+    const arquivada = await criarConta(lar.householdId, "[TEST] Gás", 5000, "fixos");
+    await criarOcorrencia(ativa, "2026-10", 8000);
+    await criarOcorrencia(arquivada, "2026-10", 5000);
+    await env.DB.prepare("UPDATE fixed_bills SET archived_at = ? WHERE id = ?")
+      .bind("2026-10-12T15:00:00.000Z", arquivada)
+      .run();
+    const r = await resumo(lar, DIA_2);
+    expect(r.recurring.pendingCents).toBe(8000);
+    expect(r.deposit?.pendingCents).toBe(8000);
+  });
+});
+
 describe("S5 — gasto até hoje", () => {
   // Mata M6 (spent_to_date sem o corte por local_date).
   it("uma compra do ciclo com data depois de hoje entra em spentCents e não em pace.spentToDateCents", async () => {
