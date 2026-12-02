@@ -283,6 +283,16 @@ export function ContaFixaForm() {
           >
             <div className="grid items-start gap-5 tablet:grid-cols-2">
               <Card className="flex flex-col gap-5">
+                {!edicao && (
+                  <p
+                    role="note"
+                    className="rounded-xl bg-warn-bg px-3 py-2.5 text-[13px] leading-[1.5] text-ink"
+                  >
+                    Fatura de cartão não é conta fixa. Os cartões conectados ao app já entram sozinhos. O
+                    cartão de um banco não conectado também fica de fora: a fatura muda todo mês, então é
+                    gasto variável.
+                  </p>
+                )}
                 <TextField
                   label="Nome"
                   placeholder="Ex.: Parcela do apartamento, Energia, Condomínio"
