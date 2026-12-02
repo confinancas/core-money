@@ -130,6 +130,20 @@ describe("GET /api/reports", () => {
     expect(r.spendTypes.slice(0, 6).reduce((s, t) => s + t.amountCents, 0)).toBe(r.totals.spentCents);
   });
 
+  it("o plano vem da fotografia do ciclo; sem ela, dos percentuais atuais do lar", async () => {
+    const lar = await criarLar();
+    await setembro(lar);
+    await env.DB.prepare("UPDATE cycles SET pct_fixed = 35 WHERE household_id = ? AND key = '2026-09'")
+      .bind(lar.householdId)
+      .run();
+    await env.DB.prepare("UPDATE households SET pct_fixed = 40 WHERE id = ?").bind(lar.householdId).run();
+    expect((await ler(lar, "2026-09")).spendTypes[0]?.planPct).toBe(35);
+    await env.DB.prepare("UPDATE cycles SET pct_fixed = NULL WHERE household_id = ?")
+      .bind(lar.householdId)
+      .run();
+    expect((await ler(lar, "2026-09")).spendTypes[0]?.planPct).toBe(40);
+  });
+
   it("cenário 9: ciclo atual, inexistente, outro lar e sem sessão", async () => {
     const lar = await criarLar();
     await setembro(lar);

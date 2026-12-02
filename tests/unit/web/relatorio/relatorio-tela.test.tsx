@@ -9,10 +9,17 @@ import { Relatorio } from "../../../../src/web/screens/Relatorio";
 
 // Tela Relatório (TASK-1001) com a leitura trocada por dados [TEST]: blocos, setas entre ciclos e estados vazio e erro.
 
-const dados = vi.hoisted(() => ({ resposta: null as unknown, vazio: false, falha: false }));
+const dados = vi.hoisted(() => ({
+  resposta: null as unknown,
+  vazio: false,
+  falha: false,
+  soComChave: false,
+}));
 
 vi.mock("../../../../src/web/api/reports", () => ({
-  fetchRelatorio: async () => {
+  fetchRelatorio: async (chave?: string) => {
+    if (dados.soComChave && chave !== undefined)
+      throw new ApiError(404, "ciclo_indisponivel", "Relatório indisponível para este ciclo.");
     if (dados.vazio) throw new ApiError(404, "ciclo_indisponivel", "Relatório indisponível para este ciclo.");
     if (dados.falha) throw new Error("falhou");
     return dados.resposta;
@@ -60,10 +67,10 @@ function Rota() {
   return <p data-testid="rota">{pathname}</p>;
 }
 
-const montar = () =>
+const montar = (inicial = "/relatorio") =>
   render(
     <HideValuesProvider>
-      <MemoryRouter initialEntries={["/relatorio"]}>
+      <MemoryRouter initialEntries={[inicial]}>
         <Routes>
           <Route path="/relatorio/:cycleKey?" element={<Relatorio />} />
           <Route path="*" element={<Rota />} />
@@ -76,6 +83,7 @@ afterEach(() => {
   cleanup();
   dados.vazio = false;
   dados.falha = false;
+  dados.soComChave = false;
 });
 
 describe("tela Relatório", () => {
@@ -108,5 +116,29 @@ describe("tela Relatório", () => {
     montar();
     expect(await screen.findByText("Não deu para carregar o relatório.")).toBeTruthy();
     expect(screen.getByText("Tentar de novo")).toBeTruthy();
+  });
+
+  it("chave inválida na URL volta para /relatorio, o último fechado", async () => {
+    dados.resposta = relatorio;
+    dados.soComChave = true;
+    render(
+      <HideValuesProvider>
+        <MemoryRouter initialEntries={["/relatorio/2026-99"]}>
+          <Routes>
+            <Route
+              path="/relatorio/:cycleKey?"
+              element={
+                <>
+                  <Relatorio />
+                  <Rota />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </HideValuesProvider>,
+    );
+    expect(await screen.findByText("Setembro")).toBeTruthy();
+    expect(screen.getByTestId("rota").textContent).toBe("/relatorio");
   });
 });

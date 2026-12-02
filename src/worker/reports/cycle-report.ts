@@ -37,8 +37,9 @@ const SQL_VALIDOS = `SELECT c.key AS key, c.starts_on AS starts_on, c.ends_on AS
     AND EXISTS (SELECT 1 FROM transactions AS t WHERE t.household_id = c.household_id AND t.cycle_key = c.key AND ${COUNTS_SQL})
   ORDER BY c.key`;
 
-const SQL_PLANO =
-  "SELECT pct_fixed, pct_comfort, pct_education, pct_extras, pct_goals, pct_pleasures FROM households WHERE id = ?";
+// Plano da fotografia do ciclo (TASK-0803); sem ela (pct_* nulo), os percentuais atuais do lar.
+const SQL_PLANO = `SELECT COALESCE(c.pct_fixed, h.pct_fixed) AS pct_fixed, COALESCE(c.pct_comfort, h.pct_comfort) AS pct_comfort, COALESCE(c.pct_education, h.pct_education) AS pct_education, COALESCE(c.pct_extras, h.pct_extras) AS pct_extras, COALESCE(c.pct_goals, h.pct_goals) AS pct_goals, COALESCE(c.pct_pleasures, h.pct_pleasures) AS pct_pleasures
+  FROM households AS h LEFT JOIN cycles AS c ON c.household_id = h.id AND c.key = ? WHERE h.id = ?`;
 
 const SQL_TIPOS = `SELECT COALESCE(t.spend_type, 'prazeres') AS type, -SUM(t.amount_cents) AS cents
   FROM transactions AS t WHERE t.household_id = ? AND t.cycle_key = ? AND ${GASTOU_SQL} GROUP BY 1`;
@@ -120,7 +121,7 @@ export async function buildCycleReport(
   const [renda, lote] = await Promise.all([
     computeCycleIncome(db, householdId, key),
     c.batch([
-      c.prepare(SQL_PLANO).bind(householdId),
+      c.prepare(SQL_PLANO).bind(key, householdId),
       c.prepare(SQL_TIPOS).bind(householdId, key),
       c.prepare(SQL_CARTAO).bind(householdId, key),
       c.prepare(SQL_PIX_TOTAL).bind(householdId, key),

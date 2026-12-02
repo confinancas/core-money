@@ -43,7 +43,10 @@ export function Relatorio() {
     try {
       setEstado({ tipo: "pronto", relatorio: await fetchRelatorio(cycleKey) });
     } catch (erro) {
-      if (erro instanceof ApiError && erro.code === "ciclo_indisponivel") {
+      if (erro instanceof ApiError && erro.code === "ciclo_indisponivel" && cycleKey !== undefined) {
+        // Chave inválida ou de ciclo sem relatório na URL: vai para o último fechado.
+        navegar("/relatorio", { replace: true });
+      } else if (erro instanceof ApiError && erro.code === "ciclo_indisponivel") {
         // O estado vazio diz quando o ciclo atual fecha; se a leitura falhar, o texto segue sem a data.
         const fechaEm = await apiFetch<CycleSummary>("/api/cycle/summary")
           .then((r) => r.cycle.endsOn)
@@ -53,7 +56,7 @@ export function Relatorio() {
         setEstado({ tipo: "erro" });
       }
     }
-  }, [cycleKey]);
+  }, [cycleKey, navegar]);
 
   useEffect(() => {
     void carregar();
