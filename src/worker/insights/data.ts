@@ -4,7 +4,7 @@ import { cycleLabel } from "../../shared/cycle";
 import type { CycleSummary } from "../../shared/cycle-summary";
 import { formatMoney } from "../../shared/money";
 
-// Proposto na spec; Gustavo pode trocar na validação.
+// Limiar proposto na spec; pode ser trocado na validação do produto.
 export const ALERTA_RITMO_PCT = 10;
 
 export type DadosDoInsight = { chaves: Record<string, string>; alerta: boolean; pessoas: number };
