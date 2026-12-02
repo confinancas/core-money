@@ -23,6 +23,9 @@ type Props = {
   onPick?: (key: string) => void;
   badge?: { key: string; text: string };
   ariaLabel: string;
+  // TASK-1001: cor das barras não selecionadas e rótulos dos meses opcionais (só o último gráfico mostra).
+  idleColor?: string;
+  showLabels?: boolean;
 };
 
 const LARGURA = 310;
@@ -44,8 +47,9 @@ function caminhoDaBarra(x: number, y: number): string {
 function estiloDaBarra(
   variant: VariantDaBarra,
   selecionada: boolean,
+  corOciosa = COR_FECHADA,
 ): { fill: string; stroke?: string; strokeWidth?: number; dasharray?: string } {
-  if (variant === "closed") return { fill: selecionada ? COR_FECHADA_SELECIONADA : COR_FECHADA };
+  if (variant === "closed") return { fill: selecionada ? COR_FECHADA_SELECIONADA : corOciosa };
   if (variant === "open" || variant === "future") {
     return selecionada
       ? { fill: "#C8EBD8", stroke: "#0E9A63", strokeWidth: 2, dasharray: "4 3" }
@@ -54,7 +58,16 @@ function estiloDaBarra(
   return { fill: "none" };
 }
 
-export function MonthBars({ bars, maxCents, line = false, onPick, badge, ariaLabel }: Props) {
+export function MonthBars({
+  bars,
+  maxCents,
+  line = false,
+  onPick,
+  badge,
+  ariaLabel,
+  idleColor,
+  showLabels = true,
+}: Props) {
   const espacamento = LARGURA / Math.max(bars.length, 1);
   const posicoes = bars.map((barra, indice) => {
     const cx = espacamento * (indice + 0.5);
@@ -89,17 +102,19 @@ export function MonthBars({ bars, maxCents, line = false, onPick, badge, ariaLab
               {barra.variant !== "empty" && (
                 <path
                   d={caminhoDaBarra(pos.cx - LARGURA_DA_BARRA / 2, pos.topo)}
-                  {...estiloDaBarra(barra.variant, barra.selected)}
+                  {...estiloDaBarra(barra.variant, barra.selected, idleColor)}
                 />
               )}
-              <text
-                x={pos.cx}
-                y={ALTURA - 2}
-                textAnchor="middle"
-                className="fill-ink-2 text-[11px] font-bold"
-              >
-                {barra.label}
-              </text>
+              {showLabels && (
+                <text
+                  x={pos.cx}
+                  y={ALTURA - 2}
+                  textAnchor="middle"
+                  className={`${barra.selected ? "fill-ink" : "fill-ink-2"} text-[11px] font-bold`}
+                >
+                  {barra.label}
+                </text>
+              )}
               {badge !== undefined && badge.key === barra.key && barra.variant !== "empty" && (
                 <text
                   x={pos.cx}
