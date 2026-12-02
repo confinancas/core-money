@@ -60,6 +60,7 @@ describe("despachante: uma tarefa pesada por execução", () => {
       "fotografia-do-ciclo",
       "agendar-sincronizacao",
       "notificacoes",
+      "insight-do-dia",
       "categorizacao",
     ]);
     expect(TAREFAS_DO_CRON.filter((t) => t.pesada).map((t) => t.nome)).toEqual(["categorizacao"]);

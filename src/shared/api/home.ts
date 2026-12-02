@@ -31,7 +31,7 @@ export const RespostaDoInicioSchema = z.object({
   }),
   closings: z.array(z.object({ cardId: z.string(), label: z.string(), closesOn: Data })),
   categories: z.array(CategoriaDoInicioSchema),
-  insight: z.object({ text: z.string(), localDate: Data }).nullable(),
+  insight: z.object({ text: z.string(), localDate: Data, alert: z.boolean() }).nullable(),
   lastSync: z.object({ at: z.string(), banks: z.array(z.string()) }).nullable(),
   failedBanks: z.array(z.object({ id: z.string(), name: z.string() })),
   nextCycle: z.object({

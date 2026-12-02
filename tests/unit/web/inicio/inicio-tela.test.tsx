@@ -73,7 +73,7 @@ const home = (hasBanks: boolean) => ({
   limitSplit: { fixos: 35, conforto: 10, educacao: 5, extras: 5, prazeres: 10 },
   closings: [],
   categories: [{ id: "k1", name: "[TEST] Mercado", amountCents: 178_000, children: [] }],
-  insight: { text: "[TEST] já comprometidos 6.410,00", localDate: "2026-10-11" },
+  insight: { text: "[TEST] já comprometidos 6.410,00", localDate: "2026-10-11", alert: false },
   lastSync: null,
   failedBanks: [],
   nextCycle: { key: "2026-11", startsOn: "2026-11-11", endsOn: "2026-12-10", committedCents: 0 },

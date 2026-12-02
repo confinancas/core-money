@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "70ff5c48-e9a7-483e-887a-680648ede77e",
-  "prevId": "cedbcee9-6bfe-4070-81f4-05713bb532b8",
+  "id": "726186f9-e214-4d6d-8d53-c819ead4699b",
+  "prevId": "ceb608df-a9db-43b9-8afa-a52a39cfc6ba",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1766,7 +1766,7 @@
           "name": "text",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "data_json": {
@@ -1829,7 +1829,7 @@
             "kind",
             "local_date"
           ],
-          "isUnique": false
+          "isUnique": true
         },
         "insights_household_kind_cycle_idx": {
           "name": "insights_household_kind_cycle_idx",

@@ -233,13 +233,23 @@ export function DepositIncomeTiles({ deposito, renda }: Pick<ModeloDoInicio, "de
 }
 
 // Bloco 9: insight do dia.
-export function InsightCard({ texto }: { texto: string }) {
+export function InsightCard({ texto, alerta = false }: { texto: string; alerta?: boolean }) {
   return (
     <Card variant="insight">
-      <p className="text-[12px] font-extrabold" style={{ color: "#7EE0AF" }}>
-        Insight do dia
-      </p>
-      <p className="mt-1 text-[14px] leading-relaxed">
+      <div className="flex items-center gap-2">
+        <p className="text-[12px] font-extrabold uppercase" style={{ color: "#7EE0AF" }}>
+          Insight do dia
+        </p>
+        {alerta && (
+          <span
+            className="rounded-full px-2 py-0.5 text-[11px] font-extrabold"
+            style={{ background: "#FFF5E4", color: "#C27400" }}
+          >
+            Ritmo em alta
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-[15px] leading-relaxed">
         <MoneyText texto={texto} />
       </p>
     </Card>
