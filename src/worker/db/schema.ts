@@ -704,3 +704,32 @@ export const categorizationPausa = sqliteTable("categorization_pausa", {
   name: text("name").primaryKey(),
   pausarAte: text("pausar_ate").notNull(),
 });
+
+// Insights (TASK-0401 cria a tabela; a 0703 e a 1002 a alteram). O texto da IA vem de fora; os números são de código.
+// Índices não únicos: o único por (lar, tipo, data) entra na TASK-0703.
+export const insights = sqliteTable(
+  "insights",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    kind: text("kind").notNull(),
+    cycleKey: text("cycle_key").notNull(),
+    localDate: text("local_date").notNull(),
+    text: text("text").notNull(),
+    dataJson: text("data_json"),
+    status: text("status").notNull().default("pronto"),
+    batchId: text("batch_id"),
+    alert: integer("alert").notNull().default(0),
+    notifiedAt: text("notified_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    check("insights_kind_ck", sql`${t.kind} IN ('dia', 'mes')`),
+    check("insights_status_ck", sql`${t.status} IN ('pendente', 'pronto', 'modelo')`),
+    index("insights_household_kind_date_idx").on(t.householdId, t.kind, t.localDate),
+    index("insights_household_kind_cycle_idx").on(t.householdId, t.kind, t.cycleKey),
+  ],
+);

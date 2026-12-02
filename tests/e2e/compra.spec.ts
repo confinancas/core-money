@@ -586,7 +586,7 @@ test("F6: entra pelo Início, cria uma categoria pelo seletor e a seta da compra
   page,
 }) => {
   await page.goto("/inicio");
-  // O Início ainda é provisório (sem link para compras): a compra entra pelo histórico do navegador, como um toque
+  // O Início não tem link para esta compra: ela entra pelo histórico do navegador, como um toque
   // num link do app, com uma entrada nova que tem chave (a marca de histórico).
   await page.evaluate((caminho) => {
     window.history.pushState({ usr: null, key: "e2e-f6-inicio", idx: 1 }, "", caminho);

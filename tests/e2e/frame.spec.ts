@@ -245,7 +245,7 @@ test.describe("menu", () => {
     await page.goto("/assistente");
 
     await expect(page).toHaveURL(/\/inicio$/);
-    await expect(page.getByRole("heading", { name: "Início", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
   test("cenário 11: rota desconhecida mostra Página não encontrada dentro da moldura e leva ao início", async ({

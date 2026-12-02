@@ -27,6 +27,7 @@ import { DocumentoIA } from "./screens/configuracoes/documento-ia/DocumentoIA";
 import { Regras } from "./screens/configuracoes/regras/Regras";
 import { TiposGasto } from "./screens/configuracoes/TiposGasto";
 import { Pagamentos } from "./screens/contas/Pagamentos";
+import { Inicio } from "./screens/Inicio";
 import { Login } from "./screens/Login";
 import { NotificacoesPage } from "./screens/notificacoes/NotificacoesPage";
 import { PixEnviado } from "./screens/PixEnviado";
@@ -58,7 +59,7 @@ export const ROTAS: RotaDaTabela[] = [
     element: <ConfiguracaoInicial />,
   },
 
-  { path: "/inicio", frame: "tab", tab: "inicio", title: "Início", element: provisoria },
+  { path: "/inicio", frame: "tab", tab: "inicio", title: "Início", element: <Inicio /> },
   { path: "/cartoes", frame: "tab", tab: "cartoes", title: "Cartões", element: <Cartoes /> },
   { path: "/contas", frame: "tab", tab: "contas", title: "Contas do mês", element: <Contas /> },
   { path: "/renda", frame: "tab", tab: "renda", title: "Renda", element: <Renda /> },
