@@ -33,6 +33,7 @@ const dataValida = (texto: string): boolean => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === texto;
 };
 
+// Montadas em /api/cycle e em /api/fixed-bill-occurrences (nunca em "/", para o requireHousehold não pegar rota pública).
 export function contasDoMesRoutes(
   resolveSession: SessionResolver,
   agora: () => Date = () => new Date(),
@@ -40,7 +41,7 @@ export function contasDoMesRoutes(
   const rotas = new Hono<AppEnv>();
   rotas.use(requireHousehold(resolveSession));
 
-  rotas.get("/cycle/payables", async (c) => {
+  rotas.get("/payables", async (c) => {
     const { householdId } = getSession(c);
     const ciclo = await currentCycle(c.var.db, householdId, agora());
     await ensureOccurrences(c.var.db, householdId, ciclo);
@@ -72,8 +73,18 @@ export function contasDoMesRoutes(
       return apiError(c, 409, "ciclo_sem_fotografia", "O ciclo ainda não começou a ser calculado.");
     return c.json({ balanceClosedAt: linha.balance_closed_at });
   };
-  rotas.post("/cycle/balance", balanco(true));
-  rotas.delete("/cycle/balance", balanco(false));
+  rotas.post("/balance", balanco(true));
+  rotas.delete("/balance", balanco(false));
+
+  return rotas;
+}
+
+export function ocorrenciasDeContaRoutes(
+  resolveSession: SessionResolver,
+  agora: () => Date = () => new Date(),
+): Hono<AppEnv> {
+  const rotas = new Hono<AppEnv>();
+  rotas.use(requireHousehold(resolveSession));
 
   async function ocorrencia(c: Context<AppEnv>): Promise<LinhaDaOcorrencia | null> {
     const { householdId } = getSession(c);
@@ -88,7 +99,7 @@ export function contasDoMesRoutes(
       .first<LinhaDaOcorrencia>();
   }
 
-  rotas.post("/fixed-bill-occurrences/:id/paid", async (c) => {
+  rotas.post("/:id/paid", async (c) => {
     const { householdId } = getSession(c);
     const corpo = CorpoDePagaSchema.safeParse(await c.req.json().catch(() => ({})));
     if (!corpo.success || (corpo.data.paidOn !== undefined && !dataValida(corpo.data.paidOn)))
@@ -121,8 +132,8 @@ export function contasDoMesRoutes(
       if (!(await acao(c.var.db, householdId, c.req.param("id") ?? ""))) return naoEncontrada(c);
       return c.json({ id: c.req.param("id"), status });
     };
-  rotas.delete("/fixed-bill-occurrences/:id/paid", mudar(setOccurrencePending, "pendente"));
-  rotas.post("/fixed-bill-occurrences/:id/skip", mudar(setOccurrenceSkipped, "dispensada"));
+  rotas.delete("/:id/paid", mudar(setOccurrencePending, "pendente"));
+  rotas.post("/:id/skip", mudar(setOccurrenceSkipped, "dispensada"));
 
   return rotas;
 }
