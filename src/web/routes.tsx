@@ -16,6 +16,7 @@ import { Cartoes } from "./screens/Cartoes";
 import { Compra } from "./screens/Compra";
 import { ConfiguracaoInicial } from "./screens/ConfiguracaoInicial";
 import { ContaFixaForm } from "./screens/ContaFixaForm";
+import { Contas } from "./screens/Contas";
 import { EscolherCategoria } from "./screens/categorias/EscolherCategoria";
 import { NovaCategoria } from "./screens/categorias/NovaCategoria";
 import { CasalEAparelhos } from "./screens/configuracoes/CasalEAparelhos";
@@ -59,7 +60,7 @@ export const ROTAS: RotaDaTabela[] = [
 
   { path: "/inicio", frame: "tab", tab: "inicio", title: "Início", element: provisoria },
   { path: "/cartoes", frame: "tab", tab: "cartoes", title: "Cartões", element: <Cartoes /> },
-  { path: "/contas", frame: "tab", tab: "contas", title: "Contas do mês", element: provisoria },
+  { path: "/contas", frame: "tab", tab: "contas", title: "Contas do mês", element: <Contas /> },
   { path: "/renda", frame: "tab", tab: "renda", title: "Renda", element: <Renda /> },
   { path: "/relatorio/:cycleKey?", frame: "tab", tab: "relatorio", title: "Relatório", element: provisoria },
   {
