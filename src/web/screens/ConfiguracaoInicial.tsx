@@ -13,6 +13,7 @@ import { ApiError, apiEnviar, apiFetch, mensagemDoErro } from "../lib/api";
 import { ClaudeKeyForm } from "../settings/ClaudeKeyForm";
 import { RESTORE_ENABLED } from "../setup/restore-entry";
 import { initialSetupStep } from "../setup/setup-step";
+import { RestauracaoNoAssistente } from "./RestauracaoNoAssistente";
 
 const MENSAGEM_CHAVE_MESTRA = "A instalação está incompleta: rode npm run instalar de novo no computador.";
 const PREFIXO_DO_CODIGO = "#codigo=";
@@ -47,6 +48,7 @@ export function ConfiguracaoInicial() {
   const [enviandoSemIa, setEnviandoSemIa] = useState(false);
   const [erroSemIa, setErroSemIa] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
+  const [restaurando, setRestaurando] = useState(false);
 
   // Cada envio tem a sua trava: dois toques antes do re-render não viram duas chamadas.
   const iniciou = useRef(false);
@@ -257,6 +259,14 @@ export function ConfiguracaoInicial() {
     );
   }
 
+  if (restaurando) {
+    return (
+      <AccessLayout steps={{ current: 3, total: 3, label: "Restaurar" }}>
+        <RestauracaoNoAssistente aoVoltar={() => setRestaurando(false)} />
+      </AccessLayout>
+    );
+  }
+
   return (
     <AccessLayout steps={{ current: 3, total: 3, label: "Como começar" }} sobreposto={false}>
       <div className="flex flex-col gap-1.5">
@@ -276,14 +286,14 @@ export function ConfiguracaoInicial() {
         </Card>
       </Link>
       {RESTORE_ENABLED && (
-        <Link to="/restaurar" className="block no-underline">
+        <button type="button" onClick={() => setRestaurando(true)} className="block w-full text-left">
           <Card className="flex flex-col gap-1">
             <span className="text-[16px] font-extrabold text-ink">Restaurar um backup</span>
             <span className="text-[14px] text-ink-2">
               Trazer os dados de um arquivo .sql.enc de outra instalação.
             </span>
           </Card>
-        </Link>
+        </button>
       )}
     </AccessLayout>
   );
