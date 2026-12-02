@@ -7,6 +7,7 @@ describe("rotas públicas", () => {
     expect([...PUBLIC_API_ROUTES]).toEqual([
       "GET /api/health",
       "/api/setup/*",
+      "/api/restore/*",
       "POST /api/auth/login/options",
       "POST /api/auth/login/verify",
       "POST /api/auth/logout",

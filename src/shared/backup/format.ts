@@ -14,7 +14,7 @@ export type BackupHeader = {
 
 export type ParsedBackup = BackupHeader & { totalRows: number; tables: BackupTable[] };
 
-export const MENSAGEM_NAO_E_BACKUP = "Este arquivo não é um backup do Matrimoney.";
+export const MENSAGEM_NAO_E_BACKUP = "Este arquivo não é um backup.";
 
 export class BackupFormatError extends Error {
   constructor() {

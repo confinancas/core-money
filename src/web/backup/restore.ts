@@ -1,12 +1,8 @@
 // Restaurar (TASK-0108): decifra e confere no aparelho; depois begin, páginas de 50 linhas e finish.
 // Nada dos dados atuais é tocado até o finish, que troca tudo num lote só: erro no meio deixa os dados como estavam.
-import {
-  BackupFormatError,
-  MENSAGEM_NAO_E_BACKUP,
-  type ParsedBackup,
-  parseBackupSql,
-} from "../../shared/backup/format";
+import { BackupFormatError, type ParsedBackup, parseBackupSql } from "../../shared/backup/format";
 import { BACKUP_PAGE_SIZE } from "../../shared/backup/tables";
+import { brand } from "../../shared/brand";
 import { ApiError, apiEnviar } from "../lib/api";
 import { BackupSemCabecalhoError, BackupSenhaError, decryptBackup, PBKDF2_ITERATIONS } from "./crypto";
 
@@ -30,18 +26,17 @@ export async function lerBackup(
 export class ContagemDiferenteError extends Error {}
 
 const MENSAGENS: Record<string, string> = {
-  backup_mais_novo:
-    "Este backup é de uma versão mais nova do Matrimoney. Atualize esta instalação (npm run atualizar) e tente de novo.",
+  backup_mais_novo: `Este backup é de uma versão mais nova do ${brand.name}. Atualize esta instalação (npm run atualizar) e tente de novo.`,
   backup_de_outra_instalacao:
     "Este backup é de outra instalação. Para trazer esses dados, restaure numa instalação nova, no assistente de configuração.",
-  backup_sem_voce: "Este backup é de antes de você entrar no Matrimoney. Peça para quem já estava restaurar.",
+  backup_sem_voce: `Este backup é de antes de você entrar no ${brand.name}. Peça para quem já estava restaurar.`,
 };
 
 // Erros de antes de qualquer escrita (arquivo e senha) e os recusados no começo: nada foi apagado.
 export function mensagemDaLeitura(erro: unknown): string {
   if (erro instanceof BackupSenhaError) return erro.message;
   if (erro instanceof BackupSemCabecalhoError || erro instanceof BackupFormatError) {
-    return MENSAGEM_NAO_E_BACKUP;
+    return `Este arquivo não é um backup do ${brand.name}.`;
   }
   return "Não deu para ler o arquivo. Tente de novo.";
 }

@@ -14,7 +14,7 @@ export class BackupSenhaError extends Error {
 
 export class BackupSemCabecalhoError extends Error {
   constructor() {
-    super("Este arquivo não é um backup do Matrimoney.");
+    super("Este arquivo não é um backup.");
     this.name = "BackupSemCabecalhoError";
   }
 }

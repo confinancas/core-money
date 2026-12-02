@@ -62,7 +62,7 @@ describe("formato do backup", () => {
 
   it("rejeita soma de verificação diferente (linha alterada)", async () => {
     const sql = (await ok()).replace("-1250", "-1251");
-    await expect(parseBackupSql(sql)).rejects.toThrow("Este arquivo não é um backup do Matrimoney.");
+    await expect(parseBackupSql(sql)).rejects.toThrow("Este arquivo não é um backup.");
   });
 
   it("rejeita linha apagada e texto qualquer", async () => {

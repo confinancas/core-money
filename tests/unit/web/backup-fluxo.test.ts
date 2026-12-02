@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ParsedBackup } from "../../../src/shared/backup/format";
 import { BACKUP_PAGE_SIZE } from "../../../src/shared/backup/tables";
+import { brand } from "../../../src/shared/brand";
 import { montarBackup, nomeDoBackup } from "../../../src/web/backup/export";
 import {
   ContagemDiferenteError,
@@ -86,7 +87,7 @@ describe("exportar e restaurar no navegador", () => {
     const lixo = new TextEncoder().encode("não sou backup ".repeat(10));
     await expect(lerBackup(lixo, "x", IT)).rejects.toThrow();
     expect(mensagemDaLeitura(await lerBackup(lixo, "x", IT).catch((e) => e))).toBe(
-      "Este arquivo não é um backup do Matrimoney.",
+      `Este arquivo não é um backup do ${brand.name}.`,
     );
     expect(mensagemDaRestauracao(new ApiError(409, "backup_mais_novo", "x")).texto).toContain(
       "versão mais nova",
