@@ -286,10 +286,10 @@ export function ContaFixaForm() {
                 {!edicao && (
                   <p
                     role="note"
-                    className="rounded-xl bg-warn-bg px-3 py-2.5 text-[13px] leading-[1.5] text-ink"
+                    className="rounded-field bg-warn-bg px-3 py-2.5 text-[13px] leading-[1.5] text-ink"
                   >
-                    Fatura de cartão não é conta fixa. Os cartões conectados ao app já entram sozinhos. O
-                    cartão de um banco não conectado também fica de fora: a fatura muda todo mês, então é
+                    Fatura de cartão não é conta fixa. Os cartões conectados ao app já entram sozinhos. A
+                    fatura de um cartão de banco não conectado também não é conta fixa: muda todo mês, então é
                     gasto variável.
                   </p>
                 )}
