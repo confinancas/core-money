@@ -117,7 +117,9 @@ describe("GET /api/cycle/payables", () => {
       .run();
     await ocorrencia(vivo, "2026-10", 12990);
     const oe = await ocorrencia(energia, "2026-10", 27990);
-    await env.DB.prepare("UPDATE fixed_bill_occurrences SET due_on = '2026-10-22' WHERE id = ?").bind(oe).run();
+    await env.DB.prepare("UPDATE fixed_bill_occurrences SET due_on = '2026-10-22' WHERE id = ?")
+      .bind(oe)
+      .run();
     await ocorrencia(academia, "2026-10", 15000);
     await ocorrencia(aluguel, "2026-10", 220000, "paga", "2026-10-12", extrato);
     const aMao = await conta(lar, "Condomínio", "boleto", 90000);

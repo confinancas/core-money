@@ -118,7 +118,7 @@ export function contasDoMesRoutes(
       const linha = await ocorrencia(c);
       if (linha === null) return naoEncontrada(c);
       if (linha.linked === 1) return conferida(c);
-      if (!(await acao(c.var.db, householdId, c.req.param("id")))) return naoEncontrada(c);
+      if (!(await acao(c.var.db, householdId, c.req.param("id") ?? ""))) return naoEncontrada(c);
       return c.json({ id: c.req.param("id"), status });
     };
   rotas.delete("/fixed-bill-occurrences/:id/paid", mudar(setOccurrencePending, "pendente"));
