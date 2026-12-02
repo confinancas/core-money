@@ -135,7 +135,11 @@ describe("GET /api/reports/:cycleKey/pix", () => {
     });
     await tx(lar, { ciclo: "2026-09", cents: -1000 });
     const [a, b] = (await lerPix(lar, "2026-09")).items;
-    expect(a).toMatchObject({ name: "Pix para Mercado do bairro", categoryName: "Mercado", cardWouldAccept: true });
+    expect(a).toMatchObject({
+      name: "Pix para Mercado do bairro",
+      categoryName: "Mercado",
+      cardWouldAccept: true,
+    });
     expect(b).toMatchObject({ categoryName: null, cardWouldAccept: false });
   });
 
