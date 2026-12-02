@@ -113,7 +113,12 @@ describe("/api/push/subscriptions", () => {
   it("mais de 5 por pessoa apaga as mais antigas", async () => {
     const amb = await ambienteComVapid();
     let t = Date.parse("2026-12-01T10:00:00Z");
-    const app = createApp({ agora: () => new Date((t += 60_000)) });
+    const app = createApp({
+      agora: () => {
+        t += 60_000;
+        return new Date(t);
+      },
+    });
     for (let i = 0; i < 7; i++) {
       const r = await callApi(
         app,

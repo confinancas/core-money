@@ -39,7 +39,7 @@ function montaNavegador(opcoes: {
   };
   const pushManager = {
     getSubscription: vi.fn(async () => sub),
-    subscribe: vi.fn(async () => nova),
+    subscribe: vi.fn(async (_opcoes?: unknown) => nova),
   };
   const requestPermission = vi.fn(async () => opcoes.permissao ?? "granted");
   const suporte = opcoes.suporte ?? true;
