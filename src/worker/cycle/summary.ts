@@ -63,7 +63,7 @@ const SQL_GASTO_ANTERIOR = `SELECT COALESCE(-SUM(t.amount_cents), 0) AS spent
 
 const SQL_CONTAS_A_VENCER = `SELECT COALESCE(SUM(o.expected_cents), 0) AS total
   FROM fixed_bill_occurrences AS o JOIN fixed_bills AS b ON b.id = o.fixed_bill_id
-  WHERE b.household_id = ? AND o.cycle_key = ? AND o.status = 'pendente'
+  WHERE b.household_id = ? AND o.cycle_key = ? AND o.status = 'pendente' AND b.archived_at IS NULL
     AND COALESCE(b.spend_type, 'prazeres') NOT IN ('metas', 'investimentos')`;
 
 const SQL_SALDOS = `SELECT bi.institution_name AS name, SUM(MAX(a.balance_cents, 0)) AS balance_cents,
