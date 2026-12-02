@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ba6736b1-e45d-4d39-8ff3-4a4c116faef8",
-  "prevId": "726186f9-e214-4d6d-8d53-c819ead4699b",
+  "id": "4a3b5875-8249-4bed-8d5c-e0e343159fed",
+  "prevId": "c6381219-fd91-458d-ab9e-3b2cf676665d",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -88,6 +88,127 @@
         "accounts_kind_ck": {
           "name": "accounts_kind_ck",
           "value": "\"accounts\".\"kind\" IN ('corrente', 'caixinha', 'poupanca', 'outra')"
+        }
+      }
+    },
+    "ai_batches": {
+      "name": "ai_batches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cycle_key": {
+          "name": "cycle_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "numbers_json": {
+          "name": "numbers_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ai_batches_household_purpose_cycle_idx": {
+          "name": "ai_batches_household_purpose_cycle_idx",
+          "columns": [
+            "household_id",
+            "purpose",
+            "cycle_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "ai_batches_household_id_households_id_fk": {
+          "name": "ai_batches_household_id_households_id_fk",
+          "tableFrom": "ai_batches",
+          "tableTo": "households",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ai_batches_purpose_ck": {
+          "name": "ai_batches_purpose_ck",
+          "value": "\"ai_batches\".\"purpose\" IN ('resumo_mes')"
+        },
+        "ai_batches_status_ck": {
+          "name": "ai_batches_status_ck",
+          "value": "\"ai_batches\".\"status\" IN ('enviado', 'ok', 'erro', 'vazio')"
         }
       }
     },

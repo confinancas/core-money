@@ -40,7 +40,7 @@ export type DepsDoInsight = {
   getApiKey?: (db: Db, env: Env) => Promise<LeituraDoSegredo>;
 };
 
-const criarCliente = (apiKey: string, baseURL?: string): ClienteDeLote =>
+export const criarCliente = (apiKey: string, baseURL?: string): ClienteDeLote =>
   new Anthropic({ apiKey, baseURL, maxRetries: 0, timeout: TEMPO_LIMITE_MS }) as unknown as ClienteDeLote;
 
 type Linha = {
