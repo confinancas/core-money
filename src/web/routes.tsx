@@ -19,6 +19,7 @@ import { ContaFixaForm } from "./screens/ContaFixaForm";
 import { Contas } from "./screens/Contas";
 import { EscolherCategoria } from "./screens/categorias/EscolherCategoria";
 import { NovaCategoria } from "./screens/categorias/NovaCategoria";
+import { BackupERestauracao } from "./screens/configuracoes/BackupERestauracao";
 import { CasalEAparelhos } from "./screens/configuracoes/CasalEAparelhos";
 import { ChaveDoClaude } from "./screens/configuracoes/ChaveDoClaude";
 import { Configuracoes } from "./screens/configuracoes/Configuracoes";
@@ -174,8 +175,8 @@ export const ROTAS: RotaDaTabela[] = [
     path: "/configuracoes/dados",
     frame: "detail",
     tab: "configuracoes",
-    title: "Dados",
-    element: provisoria,
+    title: "Backup e restauração",
+    element: <BackupERestauracao />,
   },
 
   {

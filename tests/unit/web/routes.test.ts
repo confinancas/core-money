@@ -30,7 +30,7 @@ const CONVENCAO: [string, Frame, Aba | undefined, string][] = [
   ["/configuracoes/categorias/:categoryId", "detail", "configuracoes", "Editar categoria"],
   ["/configuracoes/regras", "detail", "configuracoes", "Regras"],
   ["/configuracoes/documento-ia", "detail", "configuracoes", "Documento de regras da IA"],
-  ["/configuracoes/dados", "detail", "configuracoes", "Dados"],
+  ["/configuracoes/dados", "detail", "configuracoes", "Backup e restauração"],
   ["/configuracoes/casal", "detail", "configuracoes", "Casal e aparelhos"],
   ["/configuracoes/claude", "detail", "configuracoes", "Claude e assistente"],
   ["/assistente", "full", "ia", "Assistente"],
