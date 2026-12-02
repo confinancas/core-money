@@ -123,6 +123,11 @@ export async function semearDados(
         "INSERT INTO insights (id, household_id, kind, cycle_key, local_date, text, status, created_at, updated_at) VALUES ('[TEST] in-1', ?, 'dia', '2026-11', '2026-11-20', '[TEST] texto', 'pronto', ?, ?)",
       )
       .bind(lar, agora, agora),
+    d1
+      .prepare(
+        "INSERT INTO ai_batches (id, household_id, purpose, cycle_key, batch_id, status, attempts, numbers_json, submitted_at) VALUES ('[TEST] ab-1', ?, 'resumo_mes', '2026-11', 'msgbatch_TEST', 'enviado', 1, '{\"total\":1}', '2026-11-20T12:00:00.000Z')",
+      )
+      .bind(lar),
     d1.prepare("INSERT INTO feature_flags (name, enabled) VALUES ('assistente', 1)"),
     d1.prepare(
       "INSERT INTO fx_rates (currency, date, rate, source) VALUES ('USD', '2026-11-20', 54212, 'ptax')",

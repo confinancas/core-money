@@ -25,6 +25,8 @@ export const BACKUP_TABLES: readonly string[] = [
   "alerts",
   "notification_prefs",
   "insights",
+  // Estado do resumo do mês por ciclo (TASK-1002): sem ela, a instalação restaurada pagaria os lotes de novo.
+  "ai_batches",
   "feature_flags",
   "fx_rates",
   "categorization_queue",
