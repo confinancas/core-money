@@ -60,6 +60,7 @@ const relatorio: RelatorioDoCiclo = {
   categories: [],
   cardsYear: { months: ["2026-08", "2026-09"], maxCents: 0, cards: [] },
   toReviewCount: 1,
+  aiSummary: null,
 };
 
 function Rota() {
@@ -101,6 +102,25 @@ describe("tela Relatório", () => {
 
     await userEvent.click(screen.getByText("Ver todos os 21 Pix"));
     await waitFor(() => expect(screen.getByTestId("rota").textContent).toBe("/pix-do-mes/2026-09"));
+  });
+
+  it("com aiSummary mostra o resumo e a análise, com valores sensíveis; sem ele, somem", async () => {
+    dados.resposta = {
+      ...relatorio,
+      aiSummary: {
+        text: "Vocês guardaram 31%: 5.168,70.",
+        typesText: "Custos fixos 4 pontos acima, 6.460,00.",
+      },
+    };
+    const { container } = montar();
+    expect(await screen.findByText("Resumo do mês")).toBeTruthy();
+    expect(container.textContent).toContain("Custos fixos 4 pontos acima");
+    expect(container.querySelectorAll("[data-v]").length).toBeGreaterThanOrEqual(2);
+    cleanup();
+    dados.resposta = relatorio;
+    montar();
+    await screen.findByText("1 transação para revisar");
+    expect(screen.queryByText("Resumo do mês")).toBeNull();
   });
 
   it("estado vazio com a data de fechamento do ciclo atual", async () => {

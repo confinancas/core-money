@@ -761,3 +761,29 @@ export const insights = sqliteTable(
     index("insights_household_kind_cycle_idx").on(t.householdId, t.kind, t.cycleKey),
   ],
 );
+
+// Lotes da Batch API dos resumos do mês (TASK-1002): um por (lar, finalidade, ciclo). Guarda os números enviados, para
+// validar o texto contra o que foi mandado. `error` é só um código (nunca texto do casal nem da API).
+export const aiBatches = sqliteTable(
+  "ai_batches",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    purpose: text("purpose").notNull(),
+    cycleKey: text("cycle_key").notNull(),
+    batchId: text("batch_id"),
+    status: text("status").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    numbersJson: text("numbers_json"),
+    submittedAt: text("submitted_at"),
+    endedAt: text("ended_at"),
+  },
+  (t) => [
+    check("ai_batches_purpose_ck", sql`${t.purpose} IN ('resumo_mes')`),
+    check("ai_batches_status_ck", sql`${t.status} IN ('enviado', 'ok', 'erro', 'vazio')`),
+    uniqueIndex("ai_batches_household_purpose_cycle_idx").on(t.householdId, t.purpose, t.cycleKey),
+  ],
+);

@@ -13,7 +13,13 @@ import { diferencaDasContas, diferencaDoTipo, textoDoPlano } from "./view-model"
 const dadosDoTipo = (id: string) => SPEND_TYPES.find((t) => t.id === id);
 
 // Bloco 4: planejado × realizado por tipo de gasto, e o botão que leva a ajustar a distribuição.
-export function SpendTypesCard({ tipos }: { tipos: RelatorioDoCiclo["spendTypes"] }) {
+export function SpendTypesCard({
+  tipos,
+  textoDaIa = null,
+}: {
+  tipos: RelatorioDoCiclo["spendTypes"];
+  textoDaIa?: string | null;
+}) {
   const navegar = useNavigate();
   const semRenda = tipos.every((t) => t.realizedPct === null);
   const planejado = tipos.map((t) => ({
@@ -71,6 +77,11 @@ export function SpendTypesCard({ tipos }: { tipos: RelatorioDoCiclo["spendTypes"
         })}
       </ul>
       <p className="text-[11px] text-ink-2">Traço escuro = planejado · barra cheia = 50% da renda</p>
+      {textoDaIa && (
+        <p className="text-[13px]" style={{ color: "#5C6B64" }}>
+          <MoneyText texto={textoDaIa} />
+        </p>
+      )}
       <Button variant="secondary" onClick={() => navegar("/configuracoes/tipos-de-gasto")}>
         Ajustar distribuição
       </Button>

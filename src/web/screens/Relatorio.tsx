@@ -19,6 +19,7 @@ import { CategoryCompareCard } from "./relatorio/CategoryCompareCard";
 import { ChannelsCard } from "./relatorio/ChannelsCard";
 import { ReviewLink } from "./relatorio/ReviewLink";
 import { FixedBillsCard, SpendTypesCard } from "./relatorio/SpendTypesCard";
+import { SummaryCard } from "./relatorio/SummaryCard";
 import { TotalsCard } from "./relatorio/TotalsCard";
 import { periodoDoCiclo, tituloDoMes, totaisDoModelo } from "./relatorio/view-model";
 
@@ -123,7 +124,8 @@ export function Relatorio() {
     const mesAnterior = rel.prevCycleKey ? nomeDoMes(rel.prevCycleKey, anoAtual) : null;
     const blocos: Record<string, ReactNode> = {
       totais: <TotalsCard totais={totaisDoModelo(rel.totals)} />,
-      tipos: <SpendTypesCard tipos={rel.spendTypes} />,
+      resumo: rel.aiSummary ? <SummaryCard texto={rel.aiSummary.text} /> : null,
+      tipos: <SpendTypesCard tipos={rel.spendTypes} textoDaIa={rel.aiSummary?.typesText ?? null} />,
       contas: rel.fixedBills ? <FixedBillsCard contas={rel.fixedBills} /> : null,
       canais: <ChannelsCard canais={rel.channels} topPix={rel.topPix} cycleKey={rel.cycle.key} />,
       comparativo:
@@ -143,13 +145,13 @@ export function Relatorio() {
     };
     const colunas: string[][] =
       largura === "desktop"
-        ? [["totais", "tipos", "contas"], ["canais"], ["comparativo", "cartoes", "revisar"]]
+        ? [["totais", "resumo", "tipos", "contas"], ["canais"], ["comparativo", "cartoes", "revisar"]]
         : largura === "tablet"
           ? [
-              ["totais", "tipos", "contas"],
+              ["totais", "resumo", "tipos", "contas"],
               ["canais", "comparativo", "cartoes", "revisar"],
             ]
-          : [["totais", "tipos", "contas", "canais", "comparativo", "cartoes", "revisar"]];
+          : [["totais", "resumo", "tipos", "contas", "canais", "comparativo", "cartoes", "revisar"]];
     corpo = (
       <div
         className="grid items-start gap-4"
