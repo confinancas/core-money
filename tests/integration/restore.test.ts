@@ -98,7 +98,7 @@ describe("restaurar na mesma instalação", () => {
     );
     expect(await contaSql("SELECT COUNT(*) AS n FROM bank_items WHERE id = '[TEST] item-novo'")).toBe(0);
     expect(
-      await contaSql("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '\\_restore\\_%' ESCAPE '\\'"),
+      await contaSql("SELECT COUNT(*) AS n FROM sqlite_master WHERE substr(name, 1, 9) = '_restore_'"),
     ).toBe(0);
     expect(
       await contaSql("SELECT COUNT(*) AS n FROM app_secrets WHERE ciphertext = 'SEGREDO-CIFRADO-TEST'"),
@@ -126,6 +126,63 @@ describe("restaurar na mesma instalação", () => {
     expect(await contaSql("SELECT COUNT(*) AS n FROM passkeys WHERE id = '[TEST] cred-conjuge'")).toBe(0);
     expect(await contaSql("SELECT COUNT(*) AS n FROM sessions WHERE member_id = '[TEST] conjuge-1'")).toBe(0);
     expect(await contaSql("SELECT COUNT(*) AS n FROM passkeys")).toBe(1);
+  });
+
+  it("backup de versão anterior do banco: sem uma tabela inteira e sem uma coluna NOT NULL DEFAULT, restaura com o padrão", async () => {
+    await prepara({ transacoes: 5 });
+    await env.DB.prepare("UPDATE sync_runs SET slices_total = 7, slices_done = 3").run();
+    const { backup } = await exportarPelaApi(app, COOKIE_DE_SESSAO_DE_TESTE);
+    const antes = await lerTudo(env.DB);
+
+    // Arquivo de um banco anterior: sem a tabela alerts (0019) e sem as colunas slices_* de sync_runs (0013).
+    const antigo = {
+      ...backup,
+      schemaVersion: backup.schemaVersion - 1,
+      tables: backup.tables
+        .filter((t) => t.name !== "alerts")
+        .map((t) => {
+          if (t.name !== "sync_runs") return t;
+          const fora = ["slices_total", "slices_done"].map((c) => t.columns.indexOf(c));
+          return {
+            ...t,
+            columns: t.columns.filter((_, i) => !fora.includes(i)),
+            rows: t.rows.map((l) => l.filter((_, i) => !fora.includes(i))),
+          };
+        }),
+    };
+    const r = await restaurarPelaApi(app, antigo, COOKIE_DE_SESSAO_DE_TESTE);
+    expect(r.status).toBe(200);
+
+    const depois = await lerTudo(env.DB);
+    expect(depois.alerts).toEqual([]);
+    const run = await env.DB.prepare("SELECT slices_total, slices_done, kind FROM sync_runs").first();
+    expect(run).toEqual({ slices_total: 0, slices_done: 0, kind: "manual" });
+    for (const t of BACKUP_TABLES) {
+      if (t === "alerts" || t === "sync_runs") continue;
+      expect(depois[t], t).toEqual(antes[t]);
+    }
+  });
+
+  it("backup sem uma coluna obrigatória sem padrão: recusado e o banco fica como estava", async () => {
+    await prepara({ transacoes: 5 });
+    const { backup } = await exportarPelaApi(app, COOKIE_DE_SESSAO_DE_TESTE);
+    const antes = await lerTudo(env.DB);
+    const ruim = {
+      ...backup,
+      tables: backup.tables.map((t) => {
+        if (t.name !== "accounts") return t;
+        const i = t.columns.indexOf("balance_cents");
+        return {
+          ...t,
+          columns: t.columns.filter((_, k) => k !== i),
+          rows: t.rows.map((l) => l.filter((_, k) => k !== i)),
+        };
+      }),
+    };
+    const r = await restaurarPelaApi(app, ruim, COOKIE_DE_SESSAO_DE_TESTE);
+    expect(r.status).toBe(409);
+    expect(r.corpo.error).toBe("colunas_faltando");
+    expect(await lerTudo(env.DB)).toEqual(antes);
   });
 
   it("backup mais novo: 409 backup_mais_novo, nada muda", async () => {
@@ -197,6 +254,10 @@ describe("restaurar sem perder dado (tudo ou nada)", () => {
     const r = await restaurarPelaApi(app, backup, COOKIE_DE_SESSAO_DE_TESTE);
     expect(r.status).toBe(409);
     expect(r.corpo.error).toBe("restauracao_recusada");
+    // A recusa não deixa sobra de preparo.
+    expect(
+      await contaSql("SELECT COUNT(*) AS n FROM sqlite_master WHERE substr(name, 1, 9) = '_restore_'"),
+    ).toBe(0);
     expect(await lerTudo(env.DB, [...BACKUP_TABLES, "passkeys", "sessions", "app_secrets"])).toEqual(antes);
   });
 
@@ -271,6 +332,9 @@ describe("restaurar sem perder dado (tudo ou nada)", () => {
     );
     expect(fim.status).toBe(409);
     expect(fim.corpo.error).toBe("contagem_diferente");
+    expect(
+      await contaSql("SELECT COUNT(*) AS n FROM sqlite_master WHERE substr(name, 1, 9) = '_restore_'"),
+    ).toBe(0);
     expect(await lerTudo(env.DB)).toEqual(comMudanca);
 
     // Tentar de novo: recomeça do begin e termina certo.

@@ -12,7 +12,7 @@ import {
   STAGE_PREFIX,
   UPSERT_TABLES,
 } from "../../shared/backup/tables";
-import { columnsOf, schemaVersion } from "../backup/schema-info";
+import { columnsOf, requiredColumnsOf, schemaVersion } from "../backup/schema-info";
 import type { AppEnv } from "../env";
 import type { SessionResolver } from "../household/context";
 import { apiError } from "../http/errors";
@@ -84,10 +84,25 @@ function inserirNoPreparo(d1: D1Database, tabela: string, colunas: string[], lin
   return comandos;
 }
 
+// Apaga as tabelas de preparo (as recusas do /finish não deixam sobra).
+async function soltarPreparo(d1: D1Database): Promise<void> {
+  try {
+    await d1.batch(BACKUP_TABLES.map((t) => d1.prepare(`DROP TABLE IF EXISTS "${stage(t)}"`)));
+  } catch {
+    // o próximo begin refaz o preparo do zero
+  }
+}
+
 // O lote que troca os dados: apaga, poda quem não está no arquivo, regrava a partir do preparo e solta o preparo.
 export function comandosDaTroca(
   d1: D1Database,
-  entrada: { householdId: string; memberIds: string[]; connectionIds: string[] },
+  entrada: {
+    householdId: string;
+    memberIds: string[];
+    connectionIds: string[];
+    // Colunas que o arquivo trouxe, por tabela com linhas. As que faltam (banco anterior) recebem o DEFAULT.
+    colunas: Record<string, string[]>;
+  },
 ): D1PreparedStatement[] {
   const membros = JSON.stringify(entrada.memberIds);
   const conexoes = JSON.stringify(entrada.connectionIds);
@@ -110,7 +125,8 @@ export function comandosDaTroca(
   );
   for (const t of BACKUP_TABLES) {
     const anuladas = NULLED_COLUMNS[t] ?? [];
-    const colunas = columnsOf(t);
+    const colunas = entrada.colunas[t];
+    if (!colunas) continue;
     const lista = colunas.map((n) => `"${n}"`).join(", ");
     // Colunas anuladas saem NULL mesmo que o arquivo traga valor.
     const origem = colunas.map((n) => (anuladas.includes(n) ? "NULL" : `"${n}"`)).join(", ");
@@ -236,11 +252,17 @@ export function restoreRoutes(resolveSession: SessionResolver): Hono<AppEnv> {
       !ehListaDeTexto(corpo.connectionIds) ||
       typeof contagens !== "object" ||
       contagens === null ||
-      !BACKUP_TABLES.every((t) => Number.isInteger((contagens as Record<string, unknown>)[t]))
+      !Object.values(contagens).every((n) => Number.isInteger(n) && n >= 0) ||
+      (corpo.columns !== undefined && (typeof corpo.columns !== "object" || corpo.columns === null))
     ) {
       return respondeDadosInvalidos(c);
     }
-    const esperadas = contagens as Record<string, number>;
+    // Backup de banco anterior: tabela sem contagem no arquivo vale 0.
+    const informadas = contagens as Record<string, number>;
+    const esperadas: Record<string, number> = Object.fromEntries(
+      BACKUP_TABLES.map((t) => [t, informadas[t] ?? 0]),
+    );
+    const declaradas = (corpo.columns ?? {}) as Record<string, unknown>;
     const recusa = await conferirLar(c, corpo.householdId, corpo.memberIds);
     if (recusa) return recusa;
 
@@ -256,6 +278,7 @@ export function restoreRoutes(resolveSession: SessionResolver): Hono<AppEnv> {
       return apiError(c, 409, "restauracao_nao_iniciada", "A restauração não foi iniciada. Comece de novo.");
     }
     if (BACKUP_TABLES.some((t, i) => noPreparo[i] !== esperadas[t])) {
+      await soltarPreparo(d1);
       return apiError(
         c,
         409,
@@ -264,15 +287,44 @@ export function restoreRoutes(resolveSession: SessionResolver): Hono<AppEnv> {
       );
     }
 
+    // Colunas por tabela com linhas: nenhuma desconhecida; as que faltam precisam de DEFAULT ou aceitar nulo.
+    const colunas: Record<string, string[]> = {};
+    for (const t of BACKUP_TABLES) {
+      if (esperadas[t] === 0) continue;
+      const lista = declaradas[t];
+      const reais = columnsOf(t);
+      if (!ehListaDeTexto(lista) || lista.length === 0 || lista.some((n) => !reais.includes(n))) {
+        await soltarPreparo(d1);
+        return apiError(
+          c,
+          400,
+          "coluna_desconhecida",
+          "Coluna desconhecida. Os dados atuais foram mantidos.",
+        );
+      }
+      if (requiredColumnsOf(t).some((n) => !lista.includes(n))) {
+        await soltarPreparo(d1);
+        return apiError(
+          c,
+          409,
+          "colunas_faltando",
+          "O arquivo não traz uma coluna obrigatória. Os dados atuais foram mantidos.",
+        );
+      }
+      colunas[t] = lista;
+    }
+
     try {
       await d1.batch(
         comandosDaTroca(d1, {
           householdId: corpo.householdId,
           memberIds: corpo.memberIds,
           connectionIds: corpo.connectionIds,
+          colunas,
         }),
       );
     } catch (erro) {
+      await soltarPreparo(d1);
       console.error(`restauração recusada: ${erro instanceof Error ? erro.message.slice(0, 200) : "erro"}`);
       return apiError(
         c,

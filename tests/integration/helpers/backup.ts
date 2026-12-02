@@ -248,6 +248,7 @@ export async function restaurarPelaApi(
       memberIds: backup.memberIds,
       connectionIds: conexoes && idCol >= 0 ? conexoes.rows.map((l) => l[idCol]) : [],
       counts: Object.fromEntries(backup.tables.map((t) => [t.name, t.rows.length])),
+      columns: Object.fromEntries(backup.tables.map((t) => [t.name, t.columns])),
     },
     cookie,
   );

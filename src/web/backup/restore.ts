@@ -87,6 +87,7 @@ export async function restaurar(
     memberIds: backup.memberIds,
     connectionIds: conexoes && colunaId >= 0 ? conexoes.rows.map((l) => String(l[colunaId])) : [],
     counts: esperadas,
+    columns: Object.fromEntries(backup.tables.map((t) => [t.name, t.columns])),
   });
   for (const [nome, n] of Object.entries(esperadas)) {
     // feature_flags: a flag desta instalação (sem_ia) sobrevive à restauração, então pode haver mais que no arquivo.
