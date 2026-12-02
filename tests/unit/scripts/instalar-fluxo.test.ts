@@ -158,7 +158,8 @@ describe("rodar de novo antes de configurar (cenário 4)", () => {
     expect(estado.convites).toHaveLength(2);
     expect(estado.convites[0].cancelled_at).not.toBeNull();
     expect(estado.convites[1].cancelled_at).toBeNull();
-    expect(chamadasDo(estado, "secret", "put")).toHaveLength(1);
+    // Só os quatro da primeira rodada (chave mestra e VAPID): a segunda não grava nada de novo.
+    expect(chamadasDo(estado, "secret", "put")).toHaveLength(4);
     expect(linhas.join("\n")).toContain(CODIGO_FIXO);
   });
 });
