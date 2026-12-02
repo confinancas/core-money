@@ -80,6 +80,10 @@ const SQL_CONTAS = `SELECT b.id AS id, b.name AS name, o.id AS occurrence_id, o.
     AND (b.archived_at IS NULL OR o.id IS NOT NULL)
   ORDER BY b.name COLLATE NOCASE, b.id`;
 
+// Resumo do mês pela IA (TASK-1002): o texto e a análise dos tipos, já validados pelo job.
+const SQL_RESUMO = `SELECT text, data_json FROM insights WHERE household_id = ? AND kind = 'mes' AND cycle_key = ?
+  ORDER BY local_date DESC LIMIT 1`;
+
 const linhas = <T>(r: D1Result<unknown> | undefined): T[] => (r?.results ?? []) as T[];
 
 export type CicloValido = { key: string; startsOn: string; endsOn: string; recurringCents: number | null };
@@ -97,6 +101,18 @@ function mesesDoAno(key: string): string[] {
   const ano = key.slice(0, 4);
   const ate = Number(key.slice(5, 7));
   return Array.from({ length: ate }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
+}
+
+function resumoDaIa(
+  l: { text: string | null; data_json: string | null } | undefined,
+): RelatorioDoCiclo["aiSummary"] {
+  if (l === undefined || l.text === null || l.data_json === null) return null;
+  try {
+    const typesText = (JSON.parse(l.data_json) as { typesText?: unknown }).typesText;
+    return typeof typesText === "string" ? { text: l.text, typesText } : null;
+  } catch {
+    return null;
+  }
 }
 
 // null: o ciclo não existe, não fechou ou não tem transação (a rota responde 404 ciclo_indisponivel). Sem chave, o último.
@@ -130,9 +146,10 @@ export async function buildCycleReport(
       c.prepare(SQL_CARTOES_NO_ANO).bind(householdId, inicioDoAno, key),
       c.prepare(SQL_REVISAR).bind(householdId, key),
       c.prepare(SQL_CONTAS).bind(key, key, key, householdId),
+      c.prepare(SQL_RESUMO).bind(householdId, key),
     ]),
   ]);
-  const [lar, tipos, cartao, pix, topo, categorias, cartoes, revisar, contas] = lote;
+  const [lar, tipos, cartao, pix, topo, categorias, cartoes, revisar, contas, resumo] = lote;
 
   // Totais.
   const incomeCents = renda?.totalCents ?? 0;
@@ -301,5 +318,6 @@ export async function buildCycleReport(
     categories,
     cardsYear: { months: meses, maxCents, cards },
     toReviewCount: linhas<{ n: number }>(revisar)[0]?.n ?? 0,
+    aiSummary: resumoDaIa(linhas<{ text: string | null; data_json: string | null }>(resumo)[0]),
   };
 }

@@ -82,6 +82,8 @@ export const RelatorioDoCicloSchema = z.object({
     ),
   }),
   toReviewCount: z.number().int(),
+  // Resumo do mês pela IA (TASK-1002); nulo enquanto não há texto validado para o ciclo.
+  aiSummary: z.object({ text: z.string(), typesText: z.string() }).nullable(),
 });
 
 export type RelatorioDoCiclo = z.infer<typeof RelatorioDoCicloSchema>;

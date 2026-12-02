@@ -148,6 +148,7 @@ describe("despachar: leves e pesadas", () => {
       ["fotografia-do-ciclo", false],
       ["agendar-sincronizacao", false],
       ["insight-do-dia", false],
+      ["resumo-do-mes", false],
       ["categorizacao", true],
     ]);
   });
