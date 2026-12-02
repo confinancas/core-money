@@ -114,36 +114,35 @@ function Lista({ pix }: { pix: Pix }) {
         )}
       </div>
       <ul className="flex flex-col">
-        {pix.items.map((p) => {
-          const detalhe = detalheDaLinha(p);
-          const linha = (
-            <Link
-              to={`/pix/${p.id}`}
-              className="flex min-h-11 items-center gap-3 py-2 text-inherit no-underline"
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[14px] font-bold">{p.name}</span>
-                <span
-                  className={detalhe.aceita ? "text-[12px] font-extrabold" : "text-[12px] text-ink-2"}
-                  style={detalhe.aceita ? { color: COR_AVISO } : undefined}
-                >
-                  {detalhe.texto}
-                </span>
-              </span>
-              <Money cents={p.amountCents} struck={p.hidden} className="text-[14px] font-extrabold" />
-            </Link>
-          );
-          return p.hidden ? (
-            <li key={p.id} className="py-1">
-              <HiddenItem reason="gasto_terceiros">{linha}</HiddenItem>
-            </li>
-          ) : (
-            <li key={p.id} className="border-b border-divider text-ink last:border-b-0">
-              {linha}
-            </li>
-          );
-        })}
+        {pix.items.map((p) => (
+          <LinhaDoPix key={p.id} p={p} />
+        ))}
       </ul>
     </Card>
+  );
+}
+
+function LinhaDoPix({ p }: { p: Pix["items"][number] }) {
+  const detalhe = detalheDaLinha(p);
+  const linha = (
+    <Link to={`/pix/${p.id}`} className="flex min-h-11 items-center gap-3 py-2 text-inherit no-underline">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[14px] font-bold">{p.name}</span>
+        <span
+          className={detalhe.aceita ? "text-[12px] font-extrabold" : "text-[12px] text-ink-2"}
+          style={detalhe.aceita ? { color: COR_AVISO } : undefined}
+        >
+          {detalhe.texto}
+        </span>
+      </span>
+      <Money cents={p.amountCents} struck={p.hidden} className="text-[14px] font-extrabold" />
+    </Link>
+  );
+  return p.hidden ? (
+    <li className="py-1">
+      <HiddenItem reason="gasto_terceiros">{linha}</HiddenItem>
+    </li>
+  ) : (
+    <li className="border-b border-divider text-ink last:border-b-0">{linha}</li>
   );
 }
