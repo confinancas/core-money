@@ -99,6 +99,47 @@ describe("exportar e restaurar no navegador", () => {
     expect(parou.texto).toContain("dados atuais foram mantidos");
   });
 
+  // meta devolve as contagens da lista, na ordem das chamadas (a última se repete).
+  function fetchComMeta(contagens: number[]) {
+    let chamadas = 0;
+    const fn = vi.fn(async (url: string) => {
+      if (url === "/api/backup/meta") {
+        const rowCount = contagens[Math.min(chamadas, contagens.length - 1)];
+        chamadas += 1;
+        return json({
+          schemaVersion: 19,
+          appVersion: "0.1.0",
+          householdId: "h",
+          memberIds: ["m"],
+          tables: [{ name: "feature_flags", columns: ["name", "enabled"], rowCount }],
+        });
+      }
+      return json({
+        rows: [
+          ["a", 1],
+          ["b", 1],
+        ],
+        next: null,
+      });
+    });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  }
+
+  it("dados mudaram durante a leitura: refaz uma vez e termina", async () => {
+    const fn = fetchComMeta([2, 3, 2, 2]);
+    const feito = await montarBackup({ senha: "senha-de-teste", iterations: IT });
+    expect(feito.linhas).toBe(2);
+    expect(fn.mock.calls.filter(([u]) => u === "/api/backup/meta")).toHaveLength(4);
+  });
+
+  it("mudaram de novo: avisa para tentar de novo em alguns minutos", async () => {
+    fetchComMeta([2, 3, 2, 4]);
+    await expect(montarBackup({ senha: "senha-de-teste", iterations: IT })).rejects.toThrow(
+      "Tente de novo em alguns minutos",
+    );
+  });
+
   it("nome do arquivo usa a data de São Paulo", () => {
     expect(nomeDoBackup(new Date("2026-12-01T02:00:00Z"))).toBe("matrimoney-backup-2026-11-30.sql.enc");
   });

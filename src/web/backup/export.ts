@@ -1,7 +1,7 @@
 // Exportar (TASK-0108): o navegador lê as tabelas em páginas de 50 linhas, monta o .sql e cifra com a senha.
 import { type BackupTable, type BackupValue, buildBackupSql } from "../../shared/backup/format";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
-import { apiFetch } from "../lib/api";
+import { ApiError, apiFetch } from "../lib/api";
 import { encryptBackup, PBKDF2_ITERATIONS } from "./crypto";
 
 type Meta = {
@@ -21,13 +21,7 @@ export function nomeDoBackup(agora: Date = new Date()): string {
   return `matrimoney-backup-${todayInSaoPaulo(agora)}.sql.enc`;
 }
 
-export async function montarBackup(opcoes: {
-  senha: string;
-  aoProgredir?: (p: ProgressoDaExportacao) => void;
-  iterations?: number;
-  agora?: Date;
-}): Promise<{ nome: string; bytes: Uint8Array<ArrayBuffer>; linhas: number }> {
-  const { senha, aoProgredir, iterations = PBKDF2_ITERATIONS, agora = new Date() } = opcoes;
+async function lerTabelas(aoProgredir?: (p: ProgressoDaExportacao) => void) {
   const meta = await apiFetch<Meta>("/api/backup/meta");
   const total = meta.tables.reduce((soma, t) => soma + t.rowCount, 0);
   const tabelas: BackupTable[] = [];
@@ -48,6 +42,32 @@ export async function montarBackup(opcoes: {
     }
     tabelas.push({ name: t.name, columns: t.columns, rows });
   }
+  const depois = await apiFetch<Meta>("/api/backup/meta");
+  const estavel = tabelas.every((t, i) => {
+    const antes = meta.tables[i]?.rowCount;
+    return t.rows.length === antes && depois.tables[i]?.rowCount === antes;
+  });
+  return { meta, tabelas, feitas, total, estavel };
+}
+
+export async function montarBackup(opcoes: {
+  senha: string;
+  aoProgredir?: (p: ProgressoDaExportacao) => void;
+  iterations?: number;
+  agora?: Date;
+}): Promise<{ nome: string; bytes: Uint8Array<ArrayBuffer>; linhas: number }> {
+  const { senha, aoProgredir, iterations = PBKDF2_ITERATIONS, agora = new Date() } = opcoes;
+  // Sincronização ou lançamento no meio da leitura muda as contagens: relê o meta no fim e, se mudou, refaz uma vez.
+  let lido = await lerTabelas(aoProgredir);
+  if (!lido.estavel) lido = await lerTabelas(aoProgredir);
+  if (!lido.estavel) {
+    throw new ApiError(
+      409,
+      "dados_mudaram",
+      "Os dados mudaram durante o backup. Tente de novo em alguns minutos.",
+    );
+  }
+  const { meta, tabelas, feitas, total } = lido;
   aoProgredir?.({ fase: "cifrando", feitas, total });
   const sql = await buildBackupSql({
     appVersion: meta.appVersion,

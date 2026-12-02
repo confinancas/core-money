@@ -6,8 +6,8 @@ import { brand } from "../../shared/brand";
 import { ApiError, apiEnviar } from "../lib/api";
 import { BackupSemCabecalhoError, BackupSenhaError, decryptBackup, PBKDF2_ITERATIONS } from "./crypto";
 
-// Limite diário de escritas do plano gratuito: restaurar N linhas usa perto de 2 × N (preparo e troca).
-export const LINHAS_DO_AVISO = 40_000;
+// Limite diário de escritas do plano gratuito: restaurar N linhas usa perto de 3 × N (preparo, apagar e troca).
+export const LINHAS_DO_AVISO = 33_000;
 
 export type ProgressoDaRestauracao = {
   fase: "preparando" | "restaurando" | "conferindo";

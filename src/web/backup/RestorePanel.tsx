@@ -127,9 +127,9 @@ export function RestorePanel({ aoConcluir, iterations }: { aoConcluir?: () => vo
           </p>
           {backup.totalRows > LINHAS_DO_AVISO && (
             <p role="note" className="text-[13px] leading-normal text-warn">
-              Restaurar {backup.totalRows} linhas usa perto de 2 × {backup.totalRows} das 100 mil escritas por
-              dia do plano gratuito. Se passar do limite, o app fica sem dados até as 21h (horário de
-              Brasília). Prefira depois das 21h ou o plano pago.
+              Restaurar {backup.totalRows} linhas usa perto de 3 × {backup.totalRows} das 100 mil escritas por
+              dia do plano gratuito. Se passar do limite, a restauração falha e os dados atuais ficam como
+              estão. Prefira depois das 21h (horário de Brasília) ou o plano pago.
             </p>
           )}
           <p className="text-[13px] leading-normal text-ink-2">
