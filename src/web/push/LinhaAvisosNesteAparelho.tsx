@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { SettingsRow } from "../components/settings/SettingsRow";
-import { ativar, desativar, type EstadoDoPush, estadoDoPush, lerConfigDoPush } from "./inscricao";
+import {
+  ativar,
+  type ConfigDoPush,
+  desativar,
+  type EstadoDoPush,
+  estadoDoPush,
+  lerConfigDoPush,
+} from "./inscricao";
 
 const SUBTITULO: Record<EstadoDoPush, string> = {
   ativo: "Ligado",
@@ -15,13 +22,16 @@ const SUBTITULO: Record<EstadoDoPush, string> = {
 export function LinhaAvisosNesteAparelho() {
   const [estado, setEstado] = useState<EstadoDoPush | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [config, setConfig] = useState<ConfigDoPush>({ enabled: false });
 
   const ler = useCallback(async () => {
     const atual = await estadoDoPush();
     if (atual !== "inativo" && atual !== "ativo") return setEstado(atual);
     // Push desligado no servidor (sem VAPID): o navegador não recebe aviso nenhum.
     try {
-      setEstado((await lerConfigDoPush()).enabled ? atual : "sem_suporte");
+      const lida = await lerConfigDoPush();
+      setConfig(lida);
+      setEstado(lida.enabled ? atual : "sem_suporte");
     } catch {
       setEstado("sem_suporte");
     }
@@ -36,7 +46,7 @@ export function LinhaAvisosNesteAparelho() {
   async function alternar(ligado: boolean) {
     setOcupado(true);
     try {
-      if (ligado) setEstado(await ativar());
+      if (ligado) setEstado(await ativar(config));
       else {
         await desativar();
         setEstado("inativo");

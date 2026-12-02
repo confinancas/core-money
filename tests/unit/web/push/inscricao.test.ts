@@ -103,7 +103,7 @@ describe("ativar e desativar", () => {
   it("ativar pede a permissão, inscreve com a chave do servidor e envia o POST", async () => {
     const n = montaNavegador({ permissao: "default" });
     n.requestPermission.mockResolvedValue("granted");
-    expect(await ativar()).toBe("ativo");
+    expect(await ativar({ enabled: true, publicKey: PUBLICA })).toBe("ativo");
     const args = n.pushManager.subscribe.mock.calls[0]?.[0] as unknown as {
       userVisibleOnly: boolean;
       applicationServerKey: Uint8Array;
@@ -113,10 +113,22 @@ describe("ativar e desativar", () => {
     expect(apiEnviar).toHaveBeenCalledWith("/api/push/subscriptions", "POST", n.nova.toJSON());
   });
 
+  it("a permissão é a primeira coisa do toque: nenhuma chamada de rede antes dela (Safari do iOS)", async () => {
+    const n = montaNavegador({ permissao: "default" });
+    let redeAntes = -1;
+    n.requestPermission.mockImplementation(async () => {
+      redeAntes = vi.mocked(apiFetch).mock.calls.length + vi.mocked(apiEnviar).mock.calls.length;
+      return "granted";
+    });
+    await ativar({ enabled: true, publicKey: PUBLICA });
+    expect(redeAntes).toBe(0);
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/push/config", expect.anything(), expect.anything());
+  });
+
   it("permissão negada no toque: não inscreve", async () => {
     const n = montaNavegador({ permissao: "default" });
     n.requestPermission.mockResolvedValue("denied");
-    expect(await ativar()).toBe("negado");
+    expect(await ativar({ enabled: true, publicKey: PUBLICA })).toBe("negado");
     expect(n.pushManager.subscribe).not.toHaveBeenCalled();
   });
 

@@ -16,8 +16,10 @@ import { runMonthlySummaryJob } from "../reports/ai-summary/job";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
 
-// Chamadas ao D1 e ao serviço de push que a tarefa pode gastar por execução.
-export const CHAMADAS_DO_PUSH = 20;
+// Chamadas ao D1 e ao serviço de push que a tarefa pode gastar por execução: cobre um lar inteiro (1 lista, 1 leitura,
+// até 10 aparelhos, 1 escrita = 13). Soma dos tetos das tarefas leves com teto próprio: 15 (geradores) + 6 (insight) +
+// 4 (resumo do mês) + 14 (push) = 39 chamadas, mais as poucas da retomada, da cotação, da fotografia e da sincronização.
+export const CHAMADAS_DO_PUSH = 14;
 
 export type TarefaDoCron = {
   nome: string;

@@ -72,10 +72,10 @@ const enviaAoServidor = (sub: PushSubscription): Promise<unknown> =>
   apiEnviar("/api/push/subscriptions", "POST", sub.toJSON());
 
 // Sempre chamada num toque. Devolve o estado em que o aparelho ficou.
-export async function ativar(): Promise<EstadoDoPush> {
-  const config = await lerConfigDoPush();
-  if (!config.enabled || !config.publicKey) return "sem_suporte";
+// A config já vem lida pela tela: no Safari do iOS, a pergunta de permissão tem de sair direto do toque, sem rede antes.
+export async function ativar(config: ConfigDoPush): Promise<EstadoDoPush> {
   if ((await Notification.requestPermission()) !== "granted") return "negado";
+  if (!config.enabled || !config.publicKey) return "sem_suporte";
   const registro = await navigator.serviceWorker.ready;
   await enviaAoServidor(await inscrever(registro, config.publicKey));
   gravaFlag(false);

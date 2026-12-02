@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { brand } from "../../shared/brand";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { ativar, desligadoNesteAparelho, estadoDoPush, lerConfigDoPush } from "./inscricao";
+import {
+  ativar,
+  type ConfigDoPush,
+  desligadoNesteAparelho,
+  estadoDoPush,
+  lerConfigDoPush,
+} from "./inscricao";
 
 const CHAVE_DISPENSA = "mm.push.cartaoDispensado";
 const TRINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -23,6 +29,7 @@ type Modo = "oculto" | "ativar" | "instale" | "bloqueado";
 export function CartaoAtivarAvisos() {
   const [modo, setModo] = useState<Modo>("oculto");
   const [ocupado, setOcupado] = useState(false);
+  const [config, setConfig] = useState<ConfigDoPush | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -34,7 +41,10 @@ export function CartaoAtivarAvisos() {
       if (estado !== "inativo") return;
       try {
         const config = await lerConfigDoPush();
-        if (vivo && config.enabled) setModo("ativar");
+        if (vivo && config.enabled) {
+          setConfig(config);
+          setModo("ativar");
+        }
       } catch {
         // Sem resposta, sem cartão.
       }
@@ -58,7 +68,7 @@ export function CartaoAtivarAvisos() {
   async function aoAtivar() {
     setOcupado(true);
     try {
-      const estado = await ativar();
+      const estado = await ativar(config ?? { enabled: false });
       setModo(estado === "negado" ? "bloqueado" : "oculto");
     } catch {
       setModo("oculto");

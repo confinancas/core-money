@@ -65,7 +65,7 @@ export async function sendPendingPushes(
   let calls = 1;
   let sent = 0;
   const codigos: Record<string, number> = {};
-  const autorizacoes = new Map<string, string>();
+  const autorizacoes = new Map<string, Promise<string>>();
 
   const lares = await db.$client
     .prepare(
@@ -105,12 +105,13 @@ export async function sendPendingPushes(
     const respostas = await Promise.all(
       subs.map(async (sub) => {
         const origem = new URL(sub.endpoint).origin;
+        // A promessa fica no mapa: aparelhos da mesma origem em paralelo assinam uma vez só.
         let autorizacao = autorizacoes.get(origem);
         if (autorizacao === undefined) {
-          autorizacao = await vapidAuthorization(sub.endpoint, vapid, now);
+          autorizacao = vapidAuthorization(sub.endpoint, vapid, now);
           autorizacoes.set(origem, autorizacao);
         }
-        return { sub, resposta: await sendPush(sub, carga, autorizacao, doFetch) };
+        return { sub, resposta: await sendPush(sub, carga, await autorizacao, doFetch) };
       }),
     );
     calls += subs.length;

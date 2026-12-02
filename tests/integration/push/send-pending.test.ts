@@ -125,6 +125,18 @@ describe("sendPendingPushes", () => {
     expect(await pushedAt("n1")).not.toBeNull();
   });
 
+  it("assina o JWT uma vez por origem, mesmo com aparelhos da mesma origem enviando em paralelo", async () => {
+    await notificacao(casa.householdId, "n1", horasAtras(0.5));
+    await inscreveAparelho(casa.titularId, ENDPOINT_A, horasAtras(5));
+    await inscreveAparelho(casa.titularId, `${ENDPOINT_A}-2`, horasAtras(4));
+    await inscreveAparelho(casa.conjugeId, `${ENDPOINT_A}-3`, horasAtras(3));
+    await inscreveAparelho(casa.conjugeId, ENDPOINT_B, horasAtras(2));
+    const assinar = vi.spyOn(crypto.subtle, "sign");
+    await rodar(fetchCom(() => 201));
+    // Duas origens (fcm e apple): duas assinaturas, e não quatro.
+    expect(assinar).toHaveBeenCalledTimes(2);
+  });
+
   it("sem inscrição no lar, ou sem VAPID, não faz chamada nenhuma", async () => {
     await notificacao(casa.householdId, "n1", horasAtras(0.5));
     const f = fetchCom(() => 201);
