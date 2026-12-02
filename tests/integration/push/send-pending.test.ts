@@ -15,7 +15,12 @@ const ENDPOINT_A = "https://fcm.googleapis.com/fcm/send/TEST-token-a";
 const ENDPOINT_B = "https://web.push.apple.com/TEST-token-b";
 const ENDPOINT_C = "https://updates.push.services.mozilla.com/wpush/v2/TEST-token-c";
 
-async function notificacao(householdId: string, id: string, criadaEm: string, titulo = `[TEST] Título ${id}`) {
+async function notificacao(
+  householdId: string,
+  id: string,
+  criadaEm: string,
+  titulo = `[TEST] Título ${id}`,
+) {
   await env.DB.prepare(
     "INSERT INTO notifications (id, household_id, kind, title, body, link, dedupe_key, created_at) VALUES (?, ?, 'vencimento', ?, '[TEST] corpo', '/contas', ?, ?)",
   )
@@ -24,8 +29,11 @@ async function notificacao(householdId: string, id: string, criadaEm: string, ti
 }
 
 const pushedAt = async (id: string) =>
-  (await env.DB.prepare("SELECT pushed_at FROM notifications WHERE id = ?").bind(id).first<{ pushed_at: string | null }>())
-    ?.pushed_at ?? null;
+  (
+    await env.DB.prepare("SELECT pushed_at FROM notifications WHERE id = ?")
+      .bind(id)
+      .first<{ pushed_at: string | null }>()
+  )?.pushed_at ?? null;
 const subs = async () =>
   (await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first<{ n: number }>())?.n ?? 0;
 
@@ -40,7 +48,10 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 const fetchCom = (status: (url: string) => number) =>
-  vi.fn(async (url: string | URL | Request) => new Response(null, { status: status(String(url)) }));
+  vi.fn(
+    async (url: string | URL | Request, _init?: RequestInit) =>
+      new Response(null, { status: status(String(url)) }),
+  );
 const rodar = (doFetch: ReturnType<typeof fetchCom>, maxCalls = 20) =>
   sendPendingPushes(
     ambiente,
@@ -104,8 +115,10 @@ describe("sendPendingPushes", () => {
     await inscreveAparelho(casa.conjugeId, ENDPOINT_C, horasAtras(3));
     const f = fetchCom((url) => (url === ENDPOINT_A ? 410 : url === ENDPOINT_B ? 503 : 201));
     await rodar(f);
-    const restantes = (await env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>())
-      .results.map((l) => l.endpoint)
+    const restantes = (
+      await env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>()
+    ).results
+      .map((l) => l.endpoint)
       .sort();
     // 503 mantém a inscrição, sem nova tentativa: a notificação também fica marcada.
     expect(restantes).toEqual([ENDPOINT_B, ENDPOINT_C].sort());

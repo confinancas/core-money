@@ -7,7 +7,8 @@ export function endpointAceito(endpoint: unknown): endpoint is string {
   } catch {
     return false;
   }
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return false;
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "")
+    return false;
   const host = url.hostname.toLowerCase();
   return (
     host === "fcm.googleapis.com" ||

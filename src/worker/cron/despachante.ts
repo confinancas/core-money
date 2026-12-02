@@ -10,8 +10,8 @@ import { newMeter } from "../db/metered-d1";
 import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { runDailyInsight } from "../insights/daily";
-import { sendPendingPushes } from "../push/send-pending";
 import { CHAMADAS_DOS_GERADORES, runNotificationGenerators } from "../notifications/run";
+import { sendPendingPushes } from "../push/send-pending";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
 

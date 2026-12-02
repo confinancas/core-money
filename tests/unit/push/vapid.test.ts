@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { geraSegredosVapid } from "../../../scripts/lib/vapid";
-import { fromBase64Url } from "../../../src/worker/push/base64url";
+import { fromBase64Url } from "../../../src/shared/push/base64url";
 import { lerVapid, vapidAuthorization } from "../../../src/worker/push/webpush";
 
 describe("vapidAuthorization (RFC 8292)", () => {

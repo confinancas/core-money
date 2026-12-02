@@ -1,9 +1,9 @@
 // Rotas do push (TASK-0704): config pública da chave, inscrição e remoção do aparelho. Sessão obrigatória.
 import { Hono } from "hono";
+import { fromBase64Url } from "../../shared/push/base64url";
 import type { AppEnv } from "../env";
 import { getSession, requireHousehold, type SessionResolver } from "../household/context";
 import { apiError } from "../http/errors";
-import { fromBase64Url } from "./base64url";
 import { endpointAceito } from "./endpoint";
 import { lerVapid } from "./webpush";
 
@@ -12,7 +12,10 @@ const MAXIMO_POR_PESSOA = 5;
 const ehObjeto = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-export function pushRoutes(resolveSession: SessionResolver, agora: () => Date = () => new Date()): Hono<AppEnv> {
+export function pushRoutes(
+  resolveSession: SessionResolver,
+  agora: () => Date = () => new Date(),
+): Hono<AppEnv> {
   const rotas = new Hono<AppEnv>();
   rotas.use(requireHousehold(resolveSession));
 

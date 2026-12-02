@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromBase64Url, toBase64Url } from "../../../src/worker/push/base64url";
+import { fromBase64Url, toBase64Url } from "../../../src/shared/push/base64url";
 import { encryptPayload } from "../../../src/worker/push/webpush";
 import vetor from "../../fixtures/push/rfc8291-appendix-a.json";
 
@@ -40,7 +40,13 @@ async function decifra(corpo: Uint8Array, uaKeys: CryptoKeyPair, auth: Uint8Arra
   const idlen = corpo[20] as number;
   const asPublic = corpo.slice(21, 21 + idlen);
   const uaPublic = new Uint8Array(await crypto.subtle.exportKey("raw", uaKeys.publicKey));
-  const asKey = await crypto.subtle.importKey("raw", asPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const asKey = await crypto.subtle.importKey(
+    "raw",
+    asPublic,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
   const segredo = new Uint8Array(
     await crypto.subtle.deriveBits({ name: "ECDH", public: asKey }, uaKeys.privateKey, 256),
   );
@@ -50,7 +56,11 @@ async function decifra(corpo: Uint8Array, uaKeys: CryptoKeyPair, auth: Uint8Arra
   const nonce = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
   const chave = await crypto.subtle.importKey("raw", cek as BufferSource, "AES-GCM", false, ["decrypt"]);
   const claro = new Uint8Array(
-    await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce as BufferSource }, chave, corpo.slice(21 + idlen)),
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: nonce as BufferSource },
+      chave,
+      corpo.slice(21 + idlen),
+    ),
   );
   expect(claro[claro.length - 1]).toBe(2);
   return new TextDecoder().decode(claro.slice(0, -1));

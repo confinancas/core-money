@@ -16,14 +16,23 @@ beforeEach(async () => {
 
 const corpo = async (endpoint = ENDPOINT) => ({ endpoint, keys: await chavesDeAparelho() });
 const donoDe = async (endpoint: string) =>
-  (await env.DB.prepare("SELECT member_id FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).first<{
-    member_id: string;
-  }>())?.member_id;
+  (
+    await env.DB.prepare("SELECT member_id FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).first<{
+      member_id: string;
+    }>()
+  )?.member_id;
 
 describe("GET /api/push/config", () => {
   it("com VAPID, devolve enabled e a chave pública, e nunca a privada", async () => {
     const amb = await ambienteComVapid();
-    const r = await callApi(createApp(), "GET", "/api/push/config", undefined, { cookie: COOKIE_DO_TITULAR }, amb);
+    const r = await callApi(
+      createApp(),
+      "GET",
+      "/api/push/config",
+      undefined,
+      { cookie: COOKIE_DO_TITULAR },
+      amb,
+    );
     expect(r.status).toBe(200);
     const json = (await r.json()) as Record<string, unknown>;
     expect(json).toEqual({ enabled: true, publicKey: amb.VAPID_PUBLIC_KEY });
@@ -50,7 +59,14 @@ describe("/api/push/subscriptions", () => {
   it("cenário 1: grava a inscrição da pessoa da sessão; o mesmo endpoint de novo atualiza dono e chaves", async () => {
     const amb = await ambienteComVapid();
     const app = createApp();
-    const a = await callApi(app, "POST", "/api/push/subscriptions", await corpo(), { cookie: COOKIE_DO_TITULAR }, amb);
+    const a = await callApi(
+      app,
+      "POST",
+      "/api/push/subscriptions",
+      await corpo(),
+      { cookie: COOKIE_DO_TITULAR },
+      amb,
+    );
     expect(a.status).toBe(201);
     expect(await donoDe(ENDPOINT)).toBe(casa.titularId);
     const novo = await corpo();
@@ -76,7 +92,9 @@ describe("/api/push/subscriptions", () => {
     );
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ error: "endpoint_invalido" });
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first<{ n: number }>())?.n).toBe(0);
+    expect(
+      (await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first<{ n: number }>())?.n,
+    ).toBe(0);
   });
 
   it("chaves malformadas dão 400", async () => {
@@ -107,8 +125,10 @@ describe("/api/push/subscriptions", () => {
       );
       expect(r.status).toBe(201);
     }
-    const restantes = (await env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>())
-      .results.map((l) => l.endpoint.slice(-1))
+    const restantes = (
+      await env.DB.prepare("SELECT endpoint FROM push_subscriptions").all<{ endpoint: string }>()
+    ).results
+      .map((l) => l.endpoint.slice(-1))
       .sort();
     expect(restantes).toEqual(["2", "3", "4", "5", "6"]);
   });

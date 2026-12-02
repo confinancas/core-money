@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { Navigate } from "react-router";
 import { ErrorState } from "@/components/ui/error-state";
+import { ressincronizar } from "../push/inscricao";
 import { LimitReached } from "../usage/LimitReached";
 import { lerLimiteAtingido, ouvirLimiteAtingido } from "../usage/limite-store";
 import { useControleDaSessao } from "./SessionProvider";
@@ -15,6 +16,11 @@ export function RequireSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (estado === "desconhecido") garantir();
   }, [estado, garantir]);
+
+  // Push (TASK-0704): ao abrir o app já dentro, confere a inscrição deste aparelho. Nunca pede permissão.
+  useEffect(() => {
+    if (estado === "entrou") void ressincronizar();
+  }, [estado]);
 
   if (estado === "saiu") return <Navigate to="/entrar" replace />;
 

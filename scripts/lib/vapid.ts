@@ -14,7 +14,10 @@ function base64url(bytes: Uint8Array): string {
 
 // privada: JWK JSON (com d, x, y); publica: ponto sem compressão (65 bytes) em base64url.
 export async function geraSegredosVapid(): Promise<SegredosVapid> {
-  const par = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const par = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
   const privada = JSON.stringify(await webcrypto.subtle.exportKey("jwk", par.privateKey));
   const publica = base64url(new Uint8Array(await webcrypto.subtle.exportKey("raw", par.publicKey)));
   return { privada, publica };
@@ -24,7 +27,12 @@ export async function geraSegredosVapid(): Promise<SegredosVapid> {
 // por último: se a gravação parar no meio, a próxima execução gera o par de novo.
 export async function ensureVapid(
   wrangler: Wrangler,
-  opcoes: { config: string; nomesExistentes: string[]; endereco: string; gerar?: () => Promise<SegredosVapid> },
+  opcoes: {
+    config: string;
+    nomesExistentes: string[];
+    endereco: string;
+    gerar?: () => Promise<SegredosVapid>;
+  },
 ): Promise<"criada" | "ja-existia"> {
   if (opcoes.nomesExistentes.includes(NOME_DA_VAPID_PUBLICA)) return "ja-existia";
   const { privada, publica } = await (opcoes.gerar ?? geraSegredosVapid)();

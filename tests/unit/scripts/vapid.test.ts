@@ -26,7 +26,7 @@ describe("chaves VAPID (TASK-0704)", () => {
     for (const p of puts) expect(p.args.join(" ")).not.toContain("{");
     expect(estado.segredos.get("VAPID_SUBJECT")).toBe("https://app.exemplo.workers.dev");
     // A privada só vai pelo stdin: nenhuma linha de comando a leva.
-    expect(estado.chamadas.every((c) => !c.args.join(" ").includes("\"d\""))).toBe(true);
+    expect(estado.chamadas.every((c) => !c.args.join(" ").includes('"d"'))).toBe(true);
   });
 
   it("já existindo a pública, não grava nem troca nada", async () => {

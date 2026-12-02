@@ -1,7 +1,7 @@
 // Web Push com a WebCrypto do Worker (TASK-0704): cifra RFC 8291 (aes128gcm, RFC 8188) e assinatura VAPID (RFC 8292).
 // Sem dependência. Nada aqui registra o endpoint nem a carga: o endpoint tem o token do serviço de push.
-import type { Env } from "../env";
-import { fromBase64Url, toBase64Url } from "./base64url";
+
+import { fromBase64Url, toBase64Url } from "../../shared/push/base64url";
 
 const texto = new TextEncoder();
 
@@ -9,7 +9,11 @@ export type Vapid = { publicKey: string; privateJwk: JsonWebKey; subject: string
 export type Inscricao = { endpoint: string; p256dh: string; auth: string };
 
 // Faltando algum secret (ou JWK ilegível), o push some sem erro.
-export function lerVapid(env: Pick<Env, "VAPID_PUBLIC_KEY" | "VAPID_PRIVATE_KEY" | "VAPID_SUBJECT">): Vapid | null {
+export function lerVapid(env: {
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+}): Vapid | null {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privada, VAPID_SUBJECT: subject } = env;
   if (!publicKey || !privada || !subject) return null;
   try {
@@ -51,10 +55,25 @@ export async function encryptPayload(
   const auth = fromBase64Url(sub.auth);
   if (!uaPublic || uaPublic.length !== 65 || !auth) throw new Error("inscricao_invalida");
   const par =
-    opts.asKeyPair ?? ((await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair);
-  const asPublic = new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
-  const uaKey = await crypto.subtle.importKey("raw", uaPublic as BufferSource, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const segredo = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, par.privateKey, 256));
+    opts.asKeyPair ??
+    ((await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+      "deriveBits",
+    ])) as CryptoKeyPair);
+  const asPublic = new Uint8Array((await crypto.subtle.exportKey("raw", par.publicKey)) as ArrayBuffer);
+  const uaKey = await crypto.subtle.importKey(
+    "raw",
+    uaPublic as BufferSource,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
+  const segredo = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "ECDH", public: uaKey } as unknown as Parameters<SubtleCrypto["deriveBits"]>[0],
+      par.privateKey,
+      256,
+    ),
+  );
   const ikm = await hkdf(
     auth,
     segredo,
@@ -100,7 +119,11 @@ export async function vapidAuthorization(endpoint: string, vapid: Vapid, agora: 
     ["sign"],
   );
   const assinatura = new Uint8Array(
-    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, chave, texto.encode(`${cabecalho}.${claims}`)),
+    await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      chave,
+      texto.encode(`${cabecalho}.${claims}`),
+    ),
   );
   return `vapid t=${cabecalho}.${claims}.${toBase64Url(assinatura)}, k=${vapid.publicKey}`;
 }

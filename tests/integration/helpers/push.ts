@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { toBase64Url } from "../../../src/worker/push/base64url";
+import { toBase64Url } from "../../../src/shared/push/base64url";
 import type { Env } from "../../../src/worker/env";
 
 // Ambiente de teste do push (TASK-0704): chaves VAPID geradas na hora, endpoints e chaves de aparelho fictícios.
@@ -10,7 +10,9 @@ export async function ambienteComVapid(): Promise<Env> {
   ])) as CryptoKeyPair;
   return {
     ...(env as unknown as Env),
-    VAPID_PUBLIC_KEY: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey))),
+    VAPID_PUBLIC_KEY: toBase64Url(
+      new Uint8Array((await crypto.subtle.exportKey("raw", par.publicKey)) as ArrayBuffer),
+    ),
     VAPID_PRIVATE_KEY: JSON.stringify(await crypto.subtle.exportKey("jwk", par.privateKey)),
     VAPID_SUBJECT: "https://app.example.com",
   };
@@ -22,12 +24,16 @@ export async function chavesDeAparelho(): Promise<{ p256dh: string; auth: string
     "deriveBits",
   ])) as CryptoKeyPair;
   return {
-    p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey))),
+    p256dh: toBase64Url(new Uint8Array((await crypto.subtle.exportKey("raw", par.publicKey)) as ArrayBuffer)),
     auth: toBase64Url(crypto.getRandomValues(new Uint8Array(16))),
   };
 }
 
-export async function inscreveAparelho(memberId: string, endpoint: string, criadaEm: string): Promise<string> {
+export async function inscreveAparelho(
+  memberId: string,
+  endpoint: string,
+  criadaEm: string,
+): Promise<string> {
   const { p256dh, auth } = await chavesDeAparelho();
   const id = crypto.randomUUID();
   await env.DB.prepare(
