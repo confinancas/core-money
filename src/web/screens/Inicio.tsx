@@ -98,7 +98,7 @@ export function Inicio() {
       fech: m.fechamentos ? <ClosingsCard f={m.fechamentos} /> : null,
       prox: m.proximoCiclo ? <NextCycleCard p={m.proximoCiclo} /> : null,
       dep: <DepositIncomeTiles deposito={m.deposito} renda={m.renda} />,
-      insight: m.insight ? <InsightCard texto={m.insight} /> : null,
+      insight: m.insight ? <InsightCard texto={m.insight.texto} alerta={m.insight.alerta} /> : null,
       cats: m.categorias.length > 0 ? <CategoriesCard categorias={m.categorias} /> : null,
       sync: (
         <SyncFooter a={m.atualizacao} carregando={recarregando} aoRecarregar={() => void carregar(true)} />

@@ -49,7 +49,7 @@ export type ModeloDoInicio = {
   proximoCiclo: { valor: string; texto: string } | null;
   deposito: { tipo: "falta" | "sobra" | "concluido"; titulo: string; valor: string | null };
   renda: { titulo: string; valor: string | null };
-  insight: string | null;
+  insight: { texto: string; alerta: boolean } | null;
   categorias: {
     id: string | null;
     nome: string;
@@ -223,7 +223,7 @@ export function buildHomeViewModel(
       titulo: anterior === null ? "Renda do ciclo anterior" : `Renda de ${anterior.toLowerCase()}`,
       valor: s.prevIncomeCents === null ? null : formatMoney(s.prevIncomeCents),
     },
-    insight: h.insight?.text ?? null,
+    insight: h.insight ? { texto: h.insight.text, alerta: h.insight.alert } : null,
     categorias: h.categories.map((c) => ({
       id: c.id,
       nome: c.name,
