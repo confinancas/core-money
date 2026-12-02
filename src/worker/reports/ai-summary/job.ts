@@ -70,8 +70,9 @@ export function lerResultado(resultado: unknown): Lido {
   const parada = r.message?.stop_reason;
   if (parada === "refusal") return { ok: false, motivo: "refusal" };
   if (parada === "max_tokens") return { ok: false, motivo: "max_tokens" };
-  if (parada !== "end_turn" || !Array.isArray(r.message?.content)) return { ok: false, motivo: "parada" };
-  const bloco = (r.message?.content as { type?: unknown; text?: unknown }[]).find((b) => b?.type === "text");
+  const blocos = r.message?.content;
+  if (parada !== "end_turn" || !Array.isArray(blocos)) return { ok: false, motivo: "parada" };
+  const bloco = (blocos as { type?: unknown; text?: unknown }[]).find((b) => b?.type === "text");
   try {
     const j = JSON.parse(String(bloco?.text)) as { resumo?: unknown; analiseTipos?: unknown };
     if (
