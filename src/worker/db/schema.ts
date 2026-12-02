@@ -564,6 +564,8 @@ export const notifications = sqliteTable(
     dedupeKey: text("dedupe_key").notNull(),
     createdAt: text("created_at").notNull(),
     readAt: text("read_at"),
+    // Nulo = ainda não enviada por push (TASK-0704).
+    pushedAt: text("pushed_at"),
   },
   (t) => [
     check(
@@ -573,6 +575,8 @@ export const notifications = sqliteTable(
     uniqueIndex("notifications_household_dedupe_uq").on(t.householdId, t.dedupeKey),
     index("notifications_household_created_idx").on(t.householdId, t.createdAt),
     index("notifications_household_unread_idx").on(t.householdId).where(sql`${t.readAt} IS NULL`),
+    // Os envios por push varrem só as sem push e recentes (TASK-0704).
+    index("notifications_unpushed_idx").on(t.createdAt).where(sql`${t.pushedAt} IS NULL`),
   ],
 );
 
@@ -759,5 +763,24 @@ export const insights = sqliteTable(
     check("insights_status_ck", sql`${t.status} IN ('pendente', 'pronto', 'modelo')`),
     uniqueIndex("insights_household_kind_date_idx").on(t.householdId, t.kind, t.localDate),
     index("insights_household_kind_cycle_idx").on(t.householdId, t.kind, t.cycleKey),
+  ],
+);
+
+// Inscrições de push por aparelho (TASK-0704). O endpoint tem o token do serviço de push: nunca vai para log.
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_uq").on(t.endpoint),
+    index("push_subscriptions_member_idx").on(t.memberId, t.createdAt),
   ],
 );

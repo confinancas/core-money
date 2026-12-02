@@ -22,6 +22,7 @@ import { fixedIncomesRoutes } from "./income/fixed-incomes-routes";
 import { receiptsRoutes } from "./income/receipts-routes";
 import { membersRoutes } from "./members/routes";
 import { notificationPrefsRoutes, notificationsRoutes } from "./notifications/routes";
+import { pushRoutes } from "./push/routes";
 import { pluggyConnectionsRoutes } from "./pluggy/routes";
 import { type ValidacaoDaChave, validateClaudeKey } from "./providers/anthropic";
 import { authRoutes } from "./routes/auth";
@@ -133,6 +134,7 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.route("/members", membersRoutes(resolverDaSessao, options.agora));
   app.route("/notifications", notificationsRoutes(resolverDaSessao, options.agora));
   app.route("/notification-prefs", notificationPrefsRoutes(resolverDaSessao));
+  app.route("/push", pushRoutes(resolverDaSessao, options.agora));
   app.route("/categories", categoriesRoutes(resolverDaSessao, options.agora));
   app.route("/rules", regrasRoutes(resolverDaSessao, options.agora));
   app.route("/ai-rules-document", aiRulesDocumentRoutes(resolverDaSessao, options.agora));

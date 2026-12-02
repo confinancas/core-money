@@ -149,6 +149,7 @@ describe("despachar: leves e pesadas", () => {
       ["agendar-sincronizacao", false],
       ["notificacoes", false],
       ["insight-do-dia", false],
+      ["push", false],
       ["categorizacao", true],
     ]);
   });

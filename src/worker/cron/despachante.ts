@@ -10,9 +10,13 @@ import { newMeter } from "../db/metered-d1";
 import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { runDailyInsight } from "../insights/daily";
+import { sendPendingPushes } from "../push/send-pending";
 import { CHAMADAS_DOS_GERADORES, runNotificationGenerators } from "../notifications/run";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
+
+// Chamadas ao D1 e ao serviço de push que a tarefa pode gastar por execução.
+export const CHAMADAS_DO_PUSH = 20;
 
 export type TarefaDoCron = {
   nome: string;
@@ -62,6 +66,12 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     nome: "insight-do-dia",
     pesada: false,
     executar: (env, agora, db) => runDailyInsight(env, agora, 6, { db }),
+  },
+  {
+    // Leve (TASK-0704): o push das notificações novas, depois do Insight do dia. Sem VAPID, não faz nada.
+    nome: "push",
+    pesada: false,
+    executar: (env, agora, db) => sendPendingPushes(env, agora, CHAMADAS_DO_PUSH, db),
   },
   {
     nome: "categorizacao",

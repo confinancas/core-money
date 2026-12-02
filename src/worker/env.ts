@@ -18,6 +18,10 @@ export type Env = {
   SETUP_SEM_CACHE?: string;
   SYNC_QUEUE?: Queue<SyncMessage>;
   DEV_ROUTES?: string;
+  // Push (TASK-0704): gravados pelo instalador. Faltando algum, o push some sem erro.
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 };
 
 // A sessão real (TASK-0104) traz o hash do token e a passkey desta sessão; os resolvedores dos testes podem não trazer.
