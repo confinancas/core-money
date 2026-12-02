@@ -11,6 +11,7 @@ import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { runDailyInsight } from "../insights/daily";
 import { CHAMADAS_DOS_GERADORES, runNotificationGenerators } from "../notifications/run";
+import { runMonthlySummaryJob } from "../reports/ai-summary/job";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
 
@@ -62,6 +63,12 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     nome: "insight-do-dia",
     pesada: false,
     executar: (env, agora, db) => runDailyInsight(env, agora, 6, { db }),
+  },
+  {
+    // Leve (TASK-1002): o resumo do mês pela IA, um passo por lar com ciclo fechado; até 4 chamadas à Anthropic.
+    nome: "resumo-do-mes",
+    pesada: false,
+    executar: (env, agora, db) => runMonthlySummaryJob(env, agora, 4, { db }),
   },
   {
     nome: "categorizacao",
