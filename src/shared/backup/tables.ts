@@ -37,6 +37,7 @@ export const EXCLUDED_TABLES: Readonly<Record<string, string>> = {
   app_secrets: "chaves cifradas com a chave mestra desta instalação (ADR-009)",
   passkeys: "a passkey vale só no endereço em que foi criada (ADR-010)",
   sessions: "acesso preso ao aparelho",
+  push_subscriptions: "inscrição de push é por aparelho (TASK-0704)",
   webauthn_challenges: "desafios de uso único, vencem em 5 minutos",
   invites: "acesso preso ao endereço (convites, recuperação e código de primeiro acesso)",
   usage_daily: "medição desta instalação",

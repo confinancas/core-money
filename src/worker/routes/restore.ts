@@ -115,6 +115,8 @@ export function comandosDaTroca(
   comandos.push(
     d1.prepare(`DELETE FROM sessions WHERE member_id ${naoEstaEm}`).bind(membros),
     d1.prepare(`DELETE FROM passkeys WHERE member_id ${naoEstaEm}`).bind(membros),
+    // Push (TASK-0704): a inscrição aponta para members (ON DELETE no action) e é por aparelho, fora do backup.
+    d1.prepare(`DELETE FROM push_subscriptions WHERE member_id ${naoEstaEm}`).bind(membros),
     d1
       .prepare(`DELETE FROM invites WHERE member_id ${naoEstaEm} OR created_by ${naoEstaEm}`)
       .bind(membros, membros),
