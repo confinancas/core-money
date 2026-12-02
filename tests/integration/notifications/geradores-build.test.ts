@@ -69,12 +69,18 @@ describe("vencimento", () => {
   const roda = (faturas: Record<string, unknown>[], contas: Record<string, unknown>[] = []) =>
     vencimento.build(ctx, [res(...faturas), res(...contas)], {});
   it("fatura em 3 dias, amanhã e hoje", () => {
-    const fat = (id: string, due_on: string) => ({ id, due_on, amount_cents: 198000, card_name: "Itaú" });
+    const fat = (id: string, due_on: string) => ({
+      id,
+      card_id: "c1",
+      due_on,
+      amount_cents: 198000,
+      card_name: "Itaú",
+    });
     const [a, b, c] = roda([fat("a", "2026-10-15"), fat("b", "2026-10-13"), fat("c", "2026-10-12")]);
     expect(a).toMatchObject({
       title: "Fatura Itaú vence em 3 dias",
       body: "1.980,00 · vence 15/10 · ainda não foi paga",
-      dedupeKey: "vencimento:fatura:a",
+      dedupeKey: "vencimento:fatura:c1:2026-10-15",
       link: "/contas",
     });
     expect(b?.title).toBe("Fatura Itaú vence amanhã");

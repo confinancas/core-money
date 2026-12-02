@@ -1,12 +1,13 @@
-// Vencimentos (TASK-0702): faturas e contas fixas que vencem de hoje a hoje + 3 e ainda não foram pagas.
+// Vencimentos (TASK-0702). A chave da fatura é cartão + vencimento: a sintética trocada pela real mantém os dois.
+// : faturas e contas fixas que vencem de hoje a hoje + 3 e ainda não foram pagas.
 import { addDays, daysBetween } from "../../../shared/cycle";
 import { formatMoney } from "../../../shared/money";
 import { ddmm, type Generator, linhas, notificacao, quandoVence, SO_DE_MANHA } from "./types";
 
-type Fatura = { id: string; due_on: string; amount_cents: number; card_name: string };
+type Fatura = { id: string; card_id: string; due_on: string; amount_cents: number; card_name: string };
 type Conta = { id: string; due_on: string; expected_cents: number; name: string };
 
-const SQL_FATURAS = `SELECT b.id AS id, b.due_on AS due_on, COALESCE(b.amount_cents, 0) AS amount_cents, c.name AS card_name
+const SQL_FATURAS = `SELECT b.id AS id, b.card_id AS card_id, b.due_on AS due_on, COALESCE(b.amount_cents, 0) AS amount_cents, c.name AS card_name
   FROM bills AS b
   JOIN cards AS c ON c.id = b.card_id
   JOIN bank_items AS bi ON bi.id = c.bank_item_id
@@ -33,7 +34,7 @@ export const vencimento: Generator = {
       notificacao(ctx, "vencimento", {
         title: `Fatura ${f.card_name} vence ${quandoVence(daysBetween(ctx.today, f.due_on))}`,
         body: `${formatMoney(f.amount_cents)} · vence ${ddmm(f.due_on)} · ainda não foi paga`,
-        dedupeKey: `vencimento:fatura:${f.id}`,
+        dedupeKey: `vencimento:fatura:${f.card_id}:${f.due_on}`,
       }),
     );
     for (const c of linhas<Conta>(contas)) {

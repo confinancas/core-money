@@ -344,6 +344,22 @@ describe("run: horários, idempotência, orçamento, limpeza e isolamento", () =
     expect(new Set(chaves).size).toBe(total);
   });
 
+  it("a fatura sintética trocada pela real, com o mesmo cartão e vencimento, não avisa de novo", async () => {
+    const lar = await prepararLar();
+    const sintetica = await criarFatura(lar, { due: "2026-10-15", valor: 198000, status: "fechada" });
+    await env.DB.prepare("UPDATE bills SET id = ? WHERE id = ?")
+      .bind(`sint:${lar.cardId}:2026-10-03`, sintetica)
+      .run();
+    await rodar(MANHA);
+    expect((await notificacoes(lar.householdId)).filter((n) => n.kind === "vencimento")).toHaveLength(1);
+    // O ingest troca a sintética pela real: outro id, mesmo cartão e vencimento.
+    await env.DB.prepare("UPDATE bills SET id = ? WHERE card_id = ?")
+      .bind(crypto.randomUUID(), lar.cardId)
+      .run();
+    await rodar(new Date("2026-10-13T11:05:00.000Z"));
+    expect((await notificacoes(lar.householdId)).filter((n) => n.kind === "vencimento")).toHaveLength(1);
+  });
+
   it("cenário 3: no dia seguinte, a mesma fatura não gera outra", async () => {
     const lar = await prepararLar();
     await criarFatura(lar, { due: "2026-10-15", valor: 198000, status: "fechada" });
