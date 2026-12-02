@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deltaPts, formatPct, formatPts, isOnPlan, realizedPct } from "../../../../src/shared/reports/percent";
+import {
+  deltaPts,
+  formatPct,
+  formatPts,
+  isOnPlan,
+  realizedPct,
+} from "../../../../src/shared/reports/percent";
 
 describe("percent do relatório", () => {
   it("realizedPct arredonda em 1 casa e não tem percentual com renda zero", () => {

@@ -34,6 +34,7 @@ import { PixEnviado } from "./screens/PixEnviado";
 import { ParaCategorizar } from "./screens/para-categorizar/ParaCategorizar";
 import { PixRecebido } from "./screens/pix-recebido/PixRecebido";
 import { Recuperar } from "./screens/Recuperar";
+import { Relatorio } from "./screens/Relatorio";
 import { Renda } from "./screens/renda/Renda";
 import { RendaFixa } from "./screens/renda/RendaFixa";
 import { RequireSession } from "./session/RequireSession";
@@ -63,7 +64,13 @@ export const ROTAS: RotaDaTabela[] = [
   { path: "/cartoes", frame: "tab", tab: "cartoes", title: "Cartões", element: <Cartoes /> },
   { path: "/contas", frame: "tab", tab: "contas", title: "Contas do mês", element: <Contas /> },
   { path: "/renda", frame: "tab", tab: "renda", title: "Renda", element: <Renda /> },
-  { path: "/relatorio/:cycleKey?", frame: "tab", tab: "relatorio", title: "Relatório", element: provisoria },
+  {
+    path: "/relatorio/:cycleKey?",
+    frame: "tab",
+    tab: "relatorio",
+    title: "Relatório",
+    element: <Relatorio />,
+  },
   {
     path: "/configuracoes",
     frame: "tab",

@@ -15,7 +15,8 @@ export function relatoriosRoutes(
   rotas.get("/:cycleKey", async (c) => {
     const { householdId } = getSession(c);
     const pedido = c.req.param("cycleKey");
-    const indisponivel = () => apiError(c, 404, "ciclo_indisponivel", "Relatório indisponível para este ciclo.");
+    const indisponivel = () =>
+      apiError(c, 404, "ciclo_indisponivel", "Relatório indisponível para este ciclo.");
     if (pedido !== "latest" && !/^\d{4}-\d{2}$/.test(pedido)) return indisponivel();
     const relatorio = await buildCycleReport(
       c.var.db,

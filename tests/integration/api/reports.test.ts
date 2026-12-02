@@ -171,11 +171,23 @@ describe("GET /api/reports", () => {
         aceita: i === 0,
       });
     }
-    await tx(lar, { ciclo: "2026-09", movement: "pix_enviado", cents: -18000, oculta: true, tipo: "prazeres" });
+    await tx(lar, {
+      ciclo: "2026-09",
+      movement: "pix_enviado",
+      cents: -18000,
+      oculta: true,
+      tipo: "prazeres",
+    });
     await tx(lar, { ciclo: "2026-09", movement: "pix_enviado", cents: -77000, tipo: "investimentos" });
     const r = await ler(lar, "2026-09");
     // 121.000 + 20 × 5.000 = 221.000
-    expect(r.channels).toMatchObject({ cardCents: 920000, pixCents: 221000, pixCount: 21, cardPct: 81, pixPct: 19 });
+    expect(r.channels).toMatchObject({
+      cardCents: 920000,
+      pixCents: 221000,
+      pixCount: 21,
+      cardPct: 81,
+      pixPct: 19,
+    });
     expect(r.topPix).toHaveLength(5);
     expect(r.topPix[0]).toMatchObject({ amountCents: -121000, cardWouldAccept: true });
     expect(r.topPix.every((p) => p.amountCents !== -18000)).toBe(true);
@@ -190,7 +202,14 @@ describe("GET /api/reports", () => {
     const higi = await categoria(lar, "higi", "Higienópolis", mercado);
     await tx(lar, { ciclo: "2026-09", movement: "compra", cents: -104000, cartao: true, categoria: mercado });
     await tx(lar, { ciclo: "2026-09", movement: "compra", cents: -56000, cartao: true, categoria: higi });
-    await tx(lar, { ciclo: "2026-09", movement: "compra", cents: -9000, cartao: true, categoria: higi, oculta: true });
+    await tx(lar, {
+      ciclo: "2026-09",
+      movement: "compra",
+      cents: -9000,
+      cartao: true,
+      categoria: higi,
+      oculta: true,
+    });
     await tx(lar, { ciclo: "2026-08", movement: "compra", cents: -154000, cartao: true, categoria: mercado });
     await tx(lar, { ciclo: "2026-08", movement: "compra", cents: -44000, cartao: true, categoria: higi });
     const r = await ler(lar, "2026-09");
@@ -222,7 +241,9 @@ describe("GET /api/reports", () => {
     const lar = await criarLar();
     await calendario(lar);
     const segundo = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO cards (id, bank_item_id, last4, name) VALUES (?, ?, '9999', '[TEST] Cartão 2')")
+    await env.DB.prepare(
+      "INSERT INTO cards (id, bank_item_id, last4, name) VALUES (?, ?, '9999', '[TEST] Cartão 2')",
+    )
       .bind(segundo, lar.bankItemId)
       .run();
     const outroId = await tx(lar, { ciclo: "2026-01", movement: "compra", cents: -50000, cartao: true });
@@ -292,7 +313,13 @@ describe("GET /api/reports", () => {
     await ocorrencia("[TEST] c-escola", 0, "pendente");
     await ocorrencia("[TEST] c-meta", 9000, "paga");
     await tx(lar, { ciclo: "2026-09", movement: "boleto", cents: -31000, contaFixa: "[TEST] c-energia" });
-    await tx(lar, { ciclo: "2026-09", movement: "compra", cents: -10000, cartao: true, contaFixa: "[TEST] c-energia" });
+    await tx(lar, {
+      ciclo: "2026-09",
+      movement: "compra",
+      cents: -10000,
+      cartao: true,
+      contaFixa: "[TEST] c-energia",
+    });
     await tx(lar, { ciclo: "2026-09", movement: "boleto", cents: -9000, contaFixa: "[TEST] c-meta" });
     const r = (await ler(lar, "2026-09")).fixedBills;
     // Aluguel: paga sem transação (vale o previsto). Energia: 31.000 + 10.000 no cartão. Escola: pendente, 0. Metas fora.

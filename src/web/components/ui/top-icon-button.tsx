@@ -16,6 +16,8 @@ type Props = {
   // Com `to`, o clique chama esta ação e não segue o link: quem decide para onde ir é a tela (TASK-0403: a seta volta
   // no histórico). O href continua o de `to`, para quem abre o link em outra aba.
   aoClicarNoLink?: () => void;
+  // Só vale no botão (sem `to`): a seta sem vizinho do Relatório (TASK-1001).
+  disabled?: boolean;
 };
 
 // Botão redondo de 44 px sobre o verde do topo.
@@ -28,9 +30,11 @@ export function TopIconButton({
   to,
   state,
   aoClicarNoLink,
+  disabled,
 }: Props) {
   const estilo = cn(
     "relative inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/28 bg-white/18 text-white",
+    disabled && "opacity-40",
   );
   const conteudo = (
     <>
@@ -65,7 +69,14 @@ export function TopIconButton({
   }
 
   return (
-    <button type="button" aria-label={label} aria-pressed={pressed} onClick={onClick} className={estilo}>
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={estilo}
+    >
       {conteudo}
     </button>
   );
