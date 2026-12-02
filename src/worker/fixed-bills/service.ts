@@ -217,38 +217,43 @@ export async function ensureOccurrences(
   return linhas.map((linha, i) => ({ fixedBillId: linha.id, expectedCents: previstos[i] as number }));
 }
 
-// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma conta do lar.
-export async function setOccurrencePaid(
-  db: Db,
-  householdId: string,
-  occurrenceId: string,
-  paidOn: string,
-): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ?, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(paidOn, occurrenceId, householdId)
+// Usadas pela TASK-0405 (marcar à mão). Sem transação: o pagamento é "dado como feito". Só valem para a ocorrência de uma
+// conta do lar e que não esteja ligada a uma transação (a conferida no extrato não muda). Devolvem se mudou uma linha.
+const DO_LAR_SEM_EXTRATO =
+  "WHERE id = ? AND paid_transaction_id IS NULL AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)";
+
+async function mudarOcorrencia(db: Db, sql: string, ...params: (string | null)[]): Promise<boolean> {
+  const r = await db.$client
+    .prepare(sql)
+    .bind(...params)
     .run();
+  return (r.meta.changes ?? 0) > 0;
 }
 
-export async function setOccurrencePending(db: Db, householdId: string, occurrenceId: string): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(occurrenceId, householdId)
-    .run();
-}
+export const setOccurrencePaid = (db: Db, householdId: string, occurrenceId: string, paidOn: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'paga', paid_on = ? ${DO_LAR_SEM_EXTRATO}`,
+    paidOn,
+    occurrenceId,
+    householdId,
+  );
 
-export async function setOccurrenceSkipped(db: Db, householdId: string, occurrenceId: string): Promise<void> {
-  await db.$client
-    .prepare(
-      "UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL, paid_transaction_id = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM fixed_bills AS b WHERE b.id = fixed_bill_occurrences.fixed_bill_id AND b.household_id = ?)",
-    )
-    .bind(occurrenceId, householdId)
-    .run();
-}
+export const setOccurrencePending = (db: Db, householdId: string, occurrenceId: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'pendente', paid_on = NULL ${DO_LAR_SEM_EXTRATO}`,
+    occurrenceId,
+    householdId,
+  );
+
+export const setOccurrenceSkipped = (db: Db, householdId: string, occurrenceId: string) =>
+  mudarOcorrencia(
+    db,
+    `UPDATE fixed_bill_occurrences SET status = 'dispensada', paid_on = NULL ${DO_LAR_SEM_EXTRATO}`,
+    occurrenceId,
+    householdId,
+  );
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Cadastro à mão
