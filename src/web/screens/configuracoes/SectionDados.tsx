@@ -29,7 +29,12 @@ export function SectionDados() {
 
   return (
     <Card className="flex flex-col overflow-hidden p-0">
-      {/* Encaixe: "Backup e restauração" (TASK-0108) e "Atualizar o app" (TASK-0112) entram aqui, acima de Sair. */}
+      {/* Encaixe: "Atualizar o app" (TASK-0112) entra aqui, acima de Sair. */}
+      <SettingsRow
+        titulo="Backup e restauração"
+        subtitulo="Arquivo .sql cifrado com senha"
+        para="/configuracoes/dados"
+      />
       <SettingsRow titulo="Sair" subtitulo={`Versão ${__APP_VERSION__}`} aoAbrir={() => void sair()} />
       {falhou && (
         <p role="alert" className="px-4 pb-4 text-[13px] text-danger">

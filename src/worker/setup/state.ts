@@ -13,8 +13,8 @@ import { apiError } from "../http/errors";
 export const COOKIE_DA_CONFIGURACAO = "mm_setup";
 
 // Rotas que respondem fora de pronto: é a única lista que o portão consulta para isso.
-// Entrada "MÉTODO /caminho" (exata) ou "/prefixo/*" (qualquer método). A TASK-0108 acrescenta "/api/restore/*" aqui.
-export const SETUP_OPEN_ROUTES: string[] = ["GET /api/health", "/api/setup/*"];
+// Entrada "MÉTODO /caminho" (exata) ou "/prefixo/*" (qualquer método).
+export const SETUP_OPEN_ROUTES: string[] = ["GET /api/health", "/api/setup/*", "/api/restore/*"];
 
 export type EstadoDaConfiguracao = {
   mode: SetupMode;
