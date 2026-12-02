@@ -31,6 +31,7 @@ import { Pagamentos } from "./screens/contas/Pagamentos";
 import { Inicio } from "./screens/Inicio";
 import { Login } from "./screens/Login";
 import { NotificacoesPage } from "./screens/notificacoes/NotificacoesPage";
+import { PixDoMes } from "./screens/PixDoMes";
 import { PixEnviado } from "./screens/PixEnviado";
 import { ParaCategorizar } from "./screens/para-categorizar/ParaCategorizar";
 import { PixRecebido } from "./screens/pix-recebido/PixRecebido";
@@ -119,7 +120,7 @@ export const ROTAS: RotaDaTabela[] = [
     frame: "detail",
     tab: "relatorio",
     title: "Pix do mês",
-    element: provisoria,
+    element: <PixDoMes />,
   },
 
   {
