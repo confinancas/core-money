@@ -340,13 +340,25 @@ describe("segredo fora da saída (cenário 11)", () => {
 
     expect(codigo).toBe(0);
     const puts = chamadasDo(estado, "secret", "put");
-    expect(puts).toHaveLength(1);
-    expect(puts[0].entrada).toBe(CHAVE_MESTRA_FIXA);
+    // A chave mestra e os três secrets VAPID do push (TASK-0704).
+    expect(puts.map((p) => p.args[2]).sort()).toEqual([
+      "MASTER_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_PUBLIC_KEY",
+      "VAPID_SUBJECT",
+    ]);
+    const put = puts.find((p) => p.args[2] === "MASTER_KEY");
+    expect(put?.entrada).toBe(CHAVE_MESTRA_FIXA);
+    expect(estado.segredos.get("VAPID_SUBJECT")).toBe(URL_DO_WORKER);
+    const privada = estado.segredos.get("VAPID_PRIVATE_KEY") ?? "";
+    expect(privada).toContain('"d"');
 
-    const outrasChamadas = estado.chamadas.filter((c) => c !== puts[0]);
+    const outrasChamadas = estado.chamadas.filter((c) => !puts.includes(c));
     for (const chamada of outrasChamadas) {
       expect(JSON.stringify(chamada)).not.toContain(CHAVE_MESTRA_FIXA);
+      expect(JSON.stringify(chamada)).not.toContain(privada);
     }
+    expect(linhas.join("\n")).not.toContain(privada);
     expect(linhas.join("\n")).not.toContain(CHAVE_MESTRA_FIXA);
     for (const arquivo of todosOsArquivos(pasta)) {
       expect(arquivo.conteudo, arquivo.caminho).not.toContain(CHAVE_MESTRA_FIXA);

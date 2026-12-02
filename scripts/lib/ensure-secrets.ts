@@ -1,3 +1,4 @@
+import { ensureVapid } from "./vapid";
 import type { Wrangler } from "./wrangler";
 
 // Passo 6 da instalação (TASK-0101), também usado pelo botão (TASK-0110). A chave mestra é gerada uma vez: se o
@@ -15,9 +16,11 @@ export function geraChaveMestra(): string {
 
 export async function ensureSecrets(
   wrangler: Wrangler,
-  opcoes: { config: string; gerarChave?: () => string },
+  opcoes: { config: string; endereco: string; gerarChave?: () => string },
 ): Promise<ResultadoDosSegredos> {
   const nomes = await wrangler.listaSegredos(opcoes.config);
+  // As chaves VAPID do push (TASK-0704) entram aqui: instalação, atualização e o botão compartilham esta função.
+  await ensureVapid(wrangler, { config: opcoes.config, nomesExistentes: nomes, endereco: opcoes.endereco });
   if (nomes.includes(NOME_DA_CHAVE_MESTRA)) return "ja-existia";
   const chave = (opcoes.gerarChave ?? geraChaveMestra)();
   await wrangler.gravaSegredo(NOME_DA_CHAVE_MESTRA, chave, opcoes.config);

@@ -157,6 +157,7 @@ async function executaInstalacao(opcoes: OpcoesInstalar): Promise<number> {
   // Passo 6: a chave mestra, criada uma vez e nunca sobrescrita.
   const segredos = await ensureSecrets(wrangler, {
     config: CONFIG_DA_INSTALACAO,
+    endereco: url,
     gerarChave: opcoes.gerarChave,
   });
   terminal.escreve(
