@@ -1,5 +1,6 @@
 import type { RelatorioDoCiclo, TipoDoRelatorio } from "../../shared/api/reports";
 import { todayInSaoPaulo } from "../../shared/cycle";
+import { formatMoney } from "../../shared/money";
 import { displayName } from "../../shared/transactions/display-name";
 import { PENDING_SQL } from "../categorization/queue-query";
 import { COUNTS_SQL, CYCLE_OUTFLOW_SQL } from "../cycle/predicates";
@@ -103,13 +104,21 @@ function mesesDoAno(key: string): string[] {
   return Array.from({ length: ate }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
 }
 
+// O texto só vale enquanto os totais gravados com ele (entrou e gastou) forem os atuais do relatório.
 function resumoDaIa(
   l: { text: string | null; data_json: string | null } | undefined,
+  totais: { incomeCents: number; spentCents: number },
 ): RelatorioDoCiclo["aiSummary"] {
   if (l === undefined || l.text === null || l.data_json === null) return null;
   try {
-    const typesText = (JSON.parse(l.data_json) as { typesText?: unknown }).typesText;
-    return typeof typesText === "string" ? { text: l.text, typesText } : null;
+    const j = JSON.parse(l.data_json) as {
+      typesText?: unknown;
+      numbers?: { entrou?: unknown; gastou?: unknown };
+    };
+    const bate =
+      j.numbers?.entrou === formatMoney(totais.incomeCents, "none") &&
+      j.numbers?.gastou === formatMoney(totais.spentCents, "none");
+    return bate && typeof j.typesText === "string" ? { text: l.text, typesText: j.typesText } : null;
   } catch {
     return null;
   }
@@ -318,6 +327,9 @@ export async function buildCycleReport(
     categories,
     cardsYear: { months: meses, maxCents, cards },
     toReviewCount: linhas<{ n: number }>(revisar)[0]?.n ?? 0,
-    aiSummary: resumoDaIa(linhas<{ text: string | null; data_json: string | null }>(resumo)[0]),
+    aiSummary: resumoDaIa(linhas<{ text: string | null; data_json: string | null }>(resumo)[0], {
+      incomeCents,
+      spentCents,
+    }),
   };
 }

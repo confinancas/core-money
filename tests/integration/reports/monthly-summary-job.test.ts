@@ -247,21 +247,47 @@ describe("Resumo do mês pela IA", () => {
     });
   });
 
-  it("sem chave do Claude: nenhum lote e nenhuma linha", async () => {
+  it("sem chave do Claude: nenhum lote, nenhuma linha e uma só consulta ao D1 (não monta relatório)", async () => {
     const lar = await prepararLar();
     const f = clienteFalso();
+    const prepare = vi.spyOn(env.DB, "prepare");
+    const batch = vi.spyOn(env.DB, "batch");
     await rodar(f, AGORA, false);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(batch).not.toHaveBeenCalled();
+    prepare.mockRestore();
+    batch.mockRestore();
     expect(f.chamadas).toEqual([]);
     expect(await lote(lar)).toEqual([]);
   });
 
-  it("falha ao criar o lote não grava: o disparo seguinte tenta de novo", async () => {
+  it("falha ao criar o lote conta a tentativa: espera 6 h e para depois de 3", async () => {
     const lar = await prepararLar();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await rodar(clienteFalso({ falhaAoCriar: true }));
-    expect(await lote(lar)).toEqual([]);
-    const f = clienteFalso({ status: "in_progress" });
+    const f = clienteFalso({ falhaAoCriar: true });
+    await rodar(f);
+    expect(await lote(lar)).toMatchObject([{ status: "erro", attempts: 1, error: "criar_lote" }]);
     await rodar(f);
     expect(f.chamadas).toEqual(["create"]);
+    let agora = AGORA;
+    for (const esperado of [2, 3]) {
+      agora = new Date(agora.getTime() + 7 * HORA);
+      await rodar(f, agora);
+      expect((await lote(lar))[0]?.attempts).toBe(esperado);
+    }
+    agora = new Date(agora.getTime() + 7 * HORA);
+    await rodar(f, agora);
+    expect(f.chamadas).toEqual(["create", "create", "create"]);
+    expect(await lote(lar)).toMatchObject([{ status: "erro", attempts: 3, error: "criar_lote" }]);
+  });
+
+  it("o texto some se os totais do ciclo mudarem depois de gravado", async () => {
+    const lar = await prepararLar();
+    const f = clienteFalso({ resultado: sucesso("Vocês guardaram 60%.", "Gastaram 4.000,00.") });
+    await rodar(f);
+    await rodar(f);
+    expect(await aiSummary(lar)).not.toBeNull();
+    await lancar(lar, "2026-09", "2026-09-26", 10_000, false);
+    expect(await aiSummary(lar)).toBeNull();
   });
 });

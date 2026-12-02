@@ -54,6 +54,7 @@ describe("buildSummaryNumbers", () => {
       diferenca: "4 pontos",
       situacao: "acima",
       valor: "6.460,00",
+      resultado: null,
     });
   });
 
@@ -82,6 +83,38 @@ describe("buildSummaryNumbers", () => {
       acimaDaMediaDoAno: true,
     });
     expect(n.variacaoGuardado).toBe("1 ponto");
+  });
+});
+
+describe("mês em que gastou mais do que entrou", () => {
+  it("saldo negativo manda o rótulo do código, e Investimentos diz que faltou", () => {
+    const n = buildSummaryNumbers(base("2026-09", 1_000_000, 1_200_000), null, 2);
+    expect(n).toMatchObject({ economizou: "2.000,00", resultado: "gastou a mais" });
+    expect(n.tipos.find((t) => t.tipo === "Investimentos")).toMatchObject({
+      valor: "2.000,00",
+      resultado: "faltou",
+    });
+    expect(buildSummaryNumbers(atual, null, 2)).toMatchObject({ resultado: "economizou" });
+    expect(buildSummaryNumbers(atual, null, 2).tipos.map((t) => t.resultado)).toEqual([null, "sobrou"]);
+  });
+
+  it("renda zero com gasto: entrou 0,00, gastou a mais, sem percentual nem tipos", () => {
+    const sem = {
+      ...base("2026-09", 0, 500_000),
+      spendTypes: [{ type: "fixos" as const, planPct: 35, amountCents: 500_000, realizedPct: null }],
+    };
+    expect(buildSummaryNumbers(sem, null, 1)).toMatchObject({
+      entrou: "0,00",
+      gastou: "5.000,00",
+      economizou: "5.000,00",
+      resultado: "gastou a mais",
+      guardadoPct: null,
+      tipos: [],
+    });
+  });
+
+  it("o prompt manda usar o rótulo", () => {
+    expect(SYSTEM_PROMPT).toContain("`resultado`");
   });
 });
 

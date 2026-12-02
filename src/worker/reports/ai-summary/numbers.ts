@@ -12,6 +12,8 @@ export type NumerosDoResumo = {
   entrou: string;
   gastou: string;
   economizou: string;
+  // Do código: com saldo negativo, `economizou` é o quanto faltou (valor absoluto) e o rótulo diz "gastou a mais".
+  resultado: "economizou" | "gastou a mais";
   guardadoPct: string | null;
   guardadoPctAnterior: string | null;
   variacaoGuardado: string | null;
@@ -23,6 +25,8 @@ export type NumerosDoResumo = {
     diferenca: string;
     situacao: "acima" | "abaixo" | "no plano";
     valor: string;
+    // Só em Investimentos (o que sobrou): "faltou" quando o saldo do ciclo foi negativo.
+    resultado: "sobrou" | "faltou" | null;
   }[];
   ficouEmDolar: string | null;
   categorias: {
@@ -64,6 +68,8 @@ export function buildSummaryNumbers(
         diferenca: pontos(Math.abs(dif)),
         situacao: dif > 0 ? ("acima" as const) : dif < 0 ? ("abaixo" as const) : ("no plano" as const),
         valor: formatMoney(t.amountCents, "none"),
+        resultado:
+          t.type === "investimentos" ? (t.amountCents < 0 ? ("faltou" as const) : ("sobrou" as const)) : null,
       };
     });
 
@@ -100,6 +106,7 @@ export function buildSummaryNumbers(
     entrou: formatMoney(report.totals.incomeCents, "none"),
     gastou: formatMoney(report.totals.spentCents, "none"),
     economizou: formatMoney(report.totals.savedCents, "none"),
+    resultado: report.totals.savedCents < 0 ? "gastou a mais" : "economizou",
     guardadoPct: atual === null ? null : pct(atual),
     guardadoPctAnterior: anterior === null ? null : pct(anterior),
     variacaoGuardado: variacao === null ? null : pontos(Math.abs(variacao)),

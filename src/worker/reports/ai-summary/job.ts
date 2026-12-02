@@ -45,6 +45,11 @@ const SQL_ENVIAR = `INSERT INTO ai_batches (id, household_id, purpose, cycle_key
     attempts = ai_batches.attempts + 1, error = NULL, numbers_json = excluded.numbers_json,
     submitted_at = excluded.submitted_at, ended_at = NULL`;
 
+const SQL_FALHA = `INSERT INTO ai_batches (id, household_id, purpose, cycle_key, status, attempts, error, submitted_at)
+  VALUES (?, ?, 'resumo_mes', ?, 'erro', 1, 'criar_lote', ?)
+  ON CONFLICT (household_id, purpose, cycle_key) DO UPDATE SET status = 'erro', attempts = ai_batches.attempts + 1,
+    error = 'criar_lote', submitted_at = excluded.submitted_at`;
+
 const SQL_VAZIO = `INSERT INTO ai_batches (id, household_id, purpose, cycle_key, status, attempts, ended_at)
   VALUES (?, ?, 'resumo_mes', ?, 'vazio', 0, ?)
   ON CONFLICT (household_id, purpose, cycle_key) DO NOTHING`;
@@ -162,14 +167,14 @@ export async function runMonthlySummaryJob(
         continue;
       }
 
-      // Sem linha, ou erro que já pode tentar de novo: enviar.
+      // Sem linha, ou erro que já pode tentar de novo: enviar. Sem chave ou sem chamadas, nada é lido.
+      const cli = await cliente();
+      if (cli === null || chamadas >= maxCalls) continue;
       const relatorio = await buildCycleReport(db, lar, ciclo, now);
       if (relatorio === null || (relatorio.totals.incomeCents === 0 && relatorio.totals.spentCents === 0)) {
         await c.prepare(SQL_VAZIO).bind(crypto.randomUUID(), lar, ciclo, agoraIso).run();
         continue;
       }
-      const cli = await cliente();
-      if (cli === null || chamadas >= maxCalls) continue;
       const anterior =
         relatorio.prevCycleKey === null ? null : await buildCycleReport(db, lar, relatorio.prevCycleKey, now);
       const membros = await c
@@ -183,6 +188,8 @@ export async function runMonthlySummaryJob(
         lote = await cli.messages.batches.create({ requests: [buildBatchRequest(numeros, ciclo)] });
       } catch (erro) {
         console.error("cron resumo-do-mes: criar o lote falhou", erro instanceof Error ? erro.name : "erro");
+        // Conta a tentativa: depois de 3 no mesmo ciclo, para (a regra do erro de sempre, com espera de 6 h).
+        await c.prepare(SQL_FALHA).bind(crypto.randomUUID(), lar, ciclo, agoraIso).run();
         continue;
       }
       await c
