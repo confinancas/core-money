@@ -130,7 +130,22 @@ describe("GET /api/home", () => {
     expect((await lerInicio(lar)).insight).toEqual({
       text: "[TEST] de hoje 1.234,56",
       localDate: "2026-11-10",
+      alert: false,
     });
+    await env.DB.prepare("UPDATE insights SET alert = 1 WHERE id = 'i2'").run();
+    expect((await lerInicio(lar)).insight?.alert).toBe(true);
+  });
+
+  it("insight pendente (texto nulo) não aparece", async () => {
+    const lar = await criarLar();
+    await ciclos(lar);
+    await env.DB.prepare(
+      `INSERT INTO insights (id, household_id, kind, cycle_key, local_date, text, status, created_at, updated_at)
+       VALUES ('i3', ?, 'dia', '2026-10', '2026-11-10', NULL, 'pendente', ?, ?)`,
+    )
+      .bind(lar.householdId, AGORA, AGORA)
+      .run();
+    expect((await lerInicio(lar)).insight).toBeNull();
   });
 
   it("fechamentos do ciclo, com o final quando dois cartões do mesmo banco aparecem", async () => {

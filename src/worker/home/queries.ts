@@ -54,8 +54,8 @@ const SQL_CATEGORIAS = `SELECT COALESCE(cat.parent_id, cat.id) AS parent_id, cat
   WHERE t.household_id = ? AND t.cycle_key = ? AND ${SPENT_IN_LIMIT_SQL}
   GROUP BY COALESCE(cat.parent_id, cat.id), cat.id`;
 
-const SQL_INSIGHT = `SELECT text, local_date FROM insights
-  WHERE household_id = ? AND kind = 'dia' AND local_date = ? AND status IN ('pronto', 'modelo')
+const SQL_INSIGHT = `SELECT text, local_date, alert FROM insights
+  WHERE household_id = ? AND kind = 'dia' AND local_date = ? AND status IN ('pronto', 'modelo') AND text IS NOT NULL
   ORDER BY created_at DESC, id DESC LIMIT 1`;
 
 const SQL_GASTO_DO_PROXIMO = `SELECT COALESCE(-SUM(t.amount_cents), 0) AS spent FROM transactions AS t
@@ -223,7 +223,7 @@ export async function loadHome(
       children: g.children.filter((f) => f.amountCents > 0).sort((a, b) => b.amountCents - a.amountCents),
     }));
 
-  const dia = linhas<{ text: string; local_date: string }>(insight)[0];
+  const dia = linhas<{ text: string; local_date: string; alert: number }>(insight)[0];
 
   return {
     hasBanks: l.has_banks === 1,
@@ -244,7 +244,7 @@ export async function loadHome(
       closesOn: f.closes_on,
     })),
     categories,
-    insight: dia ? { text: dia.text, localDate: dia.local_date } : null,
+    insight: dia ? { text: dia.text, localDate: dia.local_date, alert: dia.alert === 1 } : null,
     lastSync: comSucesso[0]
       ? { at: comSucesso[0].last_sync_at, banks: comSucesso.map((b) => b.institution_name) }
       : null,

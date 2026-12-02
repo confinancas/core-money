@@ -9,6 +9,7 @@ import { createDb } from "../db/client";
 import { newMeter } from "../db/metered-d1";
 import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
+import { runDailyInsight } from "../insights/daily";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
 
@@ -49,6 +50,12 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     },
   },
   agendarSincronizacao,
+  {
+    // Leve (TASK-0703): o Insight do dia, um passo da máquina de estados por lar; até 6 chamadas à Anthropic.
+    nome: "insight-do-dia",
+    pesada: false,
+    executar: (env, agora, db) => runDailyInsight(env, agora, 6, { db }),
+  },
   {
     nome: "categorizacao",
     pesada: true,
