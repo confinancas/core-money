@@ -8,6 +8,7 @@ import { GreenTop } from "../components/ui/green-top";
 import { EyeToggle } from "../components/ui/hide-values";
 import { SkeletonCard } from "../components/ui/skeleton";
 import { TopIconButton } from "../components/ui/top-icon-button";
+import { CartaoAtivarAvisos } from "../push/CartaoAtivarAvisos";
 import {
   CategoriesCard,
   ClosingsCard,
@@ -94,6 +95,7 @@ export function Inicio() {
     const blocos: Record<string, ReactNode> = {
       neg: m.negativo ? <NegativeCard texto={m.negativo} /> : null,
       fila: m.fila ? <QueueCard fila={m.fila} /> : null,
+      avisos: <CartaoAtivarAvisos />,
       limite: <LimitCard limite={m.limite} />,
       fech: m.fechamentos ? <ClosingsCard f={m.fechamentos} /> : null,
       prox: m.proximoCiclo ? <NextCycleCard p={m.proximoCiclo} /> : null,
@@ -107,16 +109,16 @@ export function Inicio() {
     const colunas: string[][] =
       largura === "desktop"
         ? [
-            ["neg", "fila"],
+            ["neg", "fila", "avisos"],
             ["limite", "fech", "prox", "dep"],
             ["insight", "cats", "sync"],
           ]
         : largura === "tablet"
           ? [
-              ["neg", "fila", "limite", "fech", "prox"],
+              ["neg", "fila", "avisos", "limite", "fech", "prox"],
               ["dep", "insight", "cats", "sync"],
             ]
-          : [["neg", "fila", "limite", "fech", "prox", "dep", "insight", "cats", "sync"]];
+          : [["neg", "fila", "avisos", "limite", "fech", "prox", "dep", "insight", "cats", "sync"]];
     corpo = (
       <div
         className="grid items-start gap-4"

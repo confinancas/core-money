@@ -11,9 +11,15 @@ import type { Env } from "../env";
 import { fillPendingFxRates } from "../income/fx";
 import { runDailyInsight } from "../insights/daily";
 import { CHAMADAS_DOS_GERADORES, runNotificationGenerators } from "../notifications/run";
+import { sendPendingPushes } from "../push/send-pending";
 import { runMonthlySummaryJob } from "../reports/ai-summary/job";
 import { agendarSincronizacao } from "../sync/daily";
 import { atribuirCiclos, retomarImportacoes } from "./tarefas";
+
+// Chamadas ao D1 e ao serviço de push que a tarefa pode gastar por execução: cobre um lar inteiro (1 lista, 1 leitura,
+// até 10 aparelhos, 1 escrita = 13). Soma dos tetos das tarefas leves com teto próprio: 15 (geradores) + 6 (insight) +
+// 4 (resumo do mês) + 14 (push) = 39 chamadas, mais as poucas da retomada, da cotação, da fotografia e da sincronização.
+export const CHAMADAS_DO_PUSH = 14;
 
 export type TarefaDoCron = {
   nome: string;
@@ -63,6 +69,12 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
     nome: "insight-do-dia",
     pesada: false,
     executar: (env, agora, db) => runDailyInsight(env, agora, 6, { db }),
+  },
+  {
+    // Leve (TASK-0704): o push das notificações novas, depois do Insight do dia. Sem VAPID, não faz nada.
+    nome: "push",
+    pesada: false,
+    executar: (env, agora, db) => sendPendingPushes(env, agora, CHAMADAS_DO_PUSH, db),
   },
   {
     // Leve (TASK-1002): o resumo do mês pela IA, um passo por lar com ciclo fechado; até 4 chamadas à Anthropic.

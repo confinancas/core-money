@@ -148,6 +148,13 @@
       "when": 1796179725036,
       "tag": "0020_ai-batches",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796182568019,
+      "tag": "0021_push-notificacoes",
+      "breakpoints": true
     }
   ]
 }

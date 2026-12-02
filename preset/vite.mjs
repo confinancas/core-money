@@ -15,7 +15,13 @@ export function presetVite({ marca = "marca.json", publicDir = "public" } = {}) 
   const versaoDoApp = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")).version;
 
   return ({ mode }) => ({
-    plugins: [react(), tailwindcss(), brandHtml(dadosDaMarca), VitePWA(opcoesDoPwa(dadosDaMarca))],
+    plugins: [
+      react(),
+      tailwindcss(),
+      brandHtml(dadosDaMarca),
+      emitePushSw(),
+      VitePWA(opcoesDoPwa(dadosDaMarca)),
+    ],
     publicDir: resolve(process.cwd(), publicDir),
     resolve: {
       alias: { "@": fileURLToPath(new URL("../src/web", import.meta.url)) },
@@ -52,6 +58,22 @@ function escaparHtml(texto) {
   return String(texto).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
+// Os eventos de push (TASK-0704) vêm do núcleo: o plugin emite preset/push-sw.js na raiz do build, para o Workbox
+// carregá-lo. Assim o app fino não precisa de nada além do preset.
+function emitePushSw() {
+  return {
+    name: "emite-push-sw",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "push-sw.js",
+        source: readFileSync(fileURLToPath(new URL("./push-sw.js", import.meta.url)), "utf8"),
+      });
+    },
+  };
+}
+
 // O registro do service worker é chamado pelo montarApp (virtual:pwa-register), por isso injectRegister: false.
 // Workbox: /api/* nunca vem do cache; a navegação sem rede cai no index.html para abrir a moldura offline.
 function opcoesDoPwa(marca) {
@@ -77,6 +99,7 @@ function opcoesDoPwa(marca) {
       ],
     },
     workbox: {
+      importScripts: ["push-sw.js"],
       navigateFallback: "/index.html",
       navigateFallbackDenylist: [/^\/api\//],
       globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],

@@ -61,6 +61,7 @@ describe("despachante: uma tarefa pesada por execução", () => {
       "agendar-sincronizacao",
       "notificacoes",
       "insight-do-dia",
+      "push",
       "resumo-do-mes",
       "categorizacao",
     ]);

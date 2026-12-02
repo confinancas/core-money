@@ -115,6 +115,17 @@ describe("restaurar na mesma instalação", () => {
       passkeyId: "[TEST] cred-conjuge",
       token: "TOKEN-CONJUGE-TEST-0108-000000000000000000",
     });
+    // Inscrições de push (TASK-0704): a do cônjuge que sai some, a do titular fica; sem isso a restauração dá 409.
+    await env.DB.batch(
+      [
+        ["[TEST] push-titular", lar.memberId],
+        ["[TEST] push-conjuge", "[TEST] conjuge-1"],
+      ].map(([id, membro]) =>
+        env.DB.prepare(
+          "INSERT INTO push_subscriptions (id, member_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, 'p', 'a', '2026-12-01T00:00:00.000Z')",
+        ).bind(id, membro, `https://fcm.googleapis.com/fcm/send/${id}`),
+      ),
+    );
     const recusa = await restaurarPelaApi(app, backup, "mm_sess=TOKEN-CONJUGE-TEST-0108-000000000000000000");
     expect(recusa.status).toBe(409);
     expect(recusa.corpo.error).toBe("backup_sem_voce");
@@ -126,6 +137,12 @@ describe("restaurar na mesma instalação", () => {
     expect(await contaSql("SELECT COUNT(*) AS n FROM passkeys WHERE id = '[TEST] cred-conjuge'")).toBe(0);
     expect(await contaSql("SELECT COUNT(*) AS n FROM sessions WHERE member_id = '[TEST] conjuge-1'")).toBe(0);
     expect(await contaSql("SELECT COUNT(*) AS n FROM passkeys")).toBe(1);
+    expect(
+      await contaSql("SELECT COUNT(*) AS n FROM push_subscriptions WHERE id = '[TEST] push-conjuge'"),
+    ).toBe(0);
+    expect(
+      await contaSql("SELECT COUNT(*) AS n FROM push_subscriptions WHERE id = '[TEST] push-titular'"),
+    ).toBe(1);
   });
 
   it("backup de versão anterior do banco: sem uma tabela inteira e sem uma coluna NOT NULL DEFAULT, restaura com o padrão", async () => {

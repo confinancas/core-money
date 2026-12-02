@@ -13,6 +13,7 @@ import {
 } from "../../../shared/notifications/kinds";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { apiEnviar, apiFetch } from "../../lib/api";
+import { LinhaAvisosNesteAparelho } from "../../push/LinhaAvisosNesteAparelho";
 
 const MENSAGEM_DE_ERRO_AO_SALVAR = "Não consegui salvar. Tente de novo.";
 
@@ -75,6 +76,7 @@ export function SectionNotificacoes() {
   return (
     <div id="notificacoes" ref={raiz} className="flex flex-col gap-3">
       <Card className="flex flex-col overflow-hidden p-0 [&>*+*]:border-t [&>*+*]:border-field-border">
+        <LinhaAvisosNesteAparelho />
         {NOTIFICATION_KINDS.map((tipo) => {
           const item = NOTIFICATION_CATALOG[tipo];
           return (
