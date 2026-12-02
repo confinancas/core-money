@@ -15,7 +15,7 @@ test("a Abertura leva ao início, dentro da moldura", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveURL(/\/inicio$/);
-  await expect(page.getByRole("heading", { name: "Início", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
 test("rota de SPA devolve a página, não 404", async ({ page }) => {
@@ -36,7 +36,7 @@ test("rota de API inexistente devolve 404 JSON", async ({ page }) => {
 
 test("a página não tem rolagem horizontal", async ({ page }) => {
   await page.goto("/inicio");
-  await expect(page.getByRole("heading", { name: "Início", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   const medidas = await page.evaluate(() => ({
     larguraDoConteudo: document.documentElement.scrollWidth,

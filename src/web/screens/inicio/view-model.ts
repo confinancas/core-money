@@ -141,9 +141,9 @@ export function buildHomeViewModel(
       : null;
 
   const textoDoLimite =
-    limite === null || s.prevIncomeCents === null || s.prevIncomeCents <= 0
+    limite === null || s.limitPct === null
       ? "Ainda sem renda do ciclo anterior: o limite começa no próximo ciclo."
-      : `${pctDe(limite, s.prevIncomeCents)}% da renda de ${(anterior ?? "").toLowerCase()}: fixos, conforto, educação, extras e prazeres. Metas e Investimentos ficam fora. Conta faturas que fecham até ${dm(s.cycle.endsOn)} + Pix e débitos do ciclo.`;
+      : `${s.limitPct}% da renda de ${(anterior ?? "").toLowerCase()}: fixos, conforto, educação, extras e prazeres. Metas e Investimentos ficam fora. Conta faturas que fecham até ${dm(s.cycle.endsOn)} + Pix e débitos do ciclo.`;
 
   const total = Math.max(1, daysBetween(s.cycle.startsOn, s.cycle.endsOn));
   const pos = (data: string) => Math.min(1, Math.max(0, daysBetween(s.cycle.startsOn, data) / total));

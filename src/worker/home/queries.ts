@@ -5,7 +5,7 @@ import { displayName } from "../../shared/transactions/display-name";
 import { cicloDaData, rotuloDoCartao } from "../cards/montagem";
 import { escopoDeCartoes, sqlParcelasDaBase } from "../cards/queries";
 import { calendarioDaLeitura, ensureCalendar, leituraCalendarioStmts } from "../cycle/calendar";
-import { COUNTS_SQL, SPENT_IN_LIMIT_SQL } from "../cycle/predicates";
+import { SPENT_IN_LIMIT_SQL } from "../cycle/predicates";
 import type { Db } from "../db/client";
 import { SQL_BANCOS_DO_LAR } from "../sync/routes";
 import { situacaoDoBanco } from "../sync/situacao";
@@ -62,12 +62,14 @@ const SQL_GASTO_DO_PROXIMO = `SELECT COALESCE(-SUM(t.amount_cents), 0) AS spent 
   WHERE t.household_id = ? AND t.cycle_key = ? AND ${SPENT_IN_LIMIT_SQL}`;
 
 // Parcelas que o banco já mandou como transação nas faturas do próximo ciclo: elas já estão no gasto desse ciclo.
+// A oculta também conta como mandada: não soma no gasto e não volta pela projeção.
 const sqlParcelasJaMandadas = (escopo: { sql: string }) => `SELECT t.card_id AS card_id,
     t.original_description AS original_description, t.custom_name AS custom_name, t.movement AS movement,
     t.counterparty_name AS counterparty_name, t.amount_cents AS amount_cents,
-    t.installment_number AS installment_number, t.installment_total AS installment_total
+    t.installment_number AS installment_number, t.installment_total AS installment_total,
+    t.establishment_key AS establishment_key
   FROM transactions AS t
-  WHERE t.household_id = ? AND t.cycle_key = ? AND t.card_id IN ${escopo.sql} AND ${COUNTS_SQL}
+  WHERE t.household_id = ? AND t.cycle_key = ? AND t.card_id IN ${escopo.sql} AND t.removed_at IS NULL
     AND t.movement = 'compra' AND t.installment_total > 1`;
 
 type LinhaDeParcela = {
@@ -79,6 +81,7 @@ type LinhaDeParcela = {
   amount_cents: number;
   installment_number: number;
   installment_total: number;
+  establishment_key: string | null;
   hidden?: number;
   closes_on?: string;
 };
@@ -93,8 +96,10 @@ const nomeDe = (l: LinhaDeParcela): string =>
     originalDescription: l.original_description,
   });
 
-const chaveDaParcela = (cardId: string, numero: number, total: number, centavos: number, nome: string) =>
-  `${cardId}|${numero}|${total}|${Math.abs(centavos)}|${nome}`;
+// A chave não leva nome nem valor: o nome traz a marca da parcela ("LOJA 02/10"), e o banco põe o resto da divisão
+// numa parcela. O establishment_key já sai sem a marca.
+const chaveDaParcela = (l: LinhaDeParcela, numero: number): string =>
+  `${l.card_id}|${numero}|${l.installment_total}|${l.establishment_key ?? nomeDe(l)}`;
 
 // As parcelas que a fatura-base projeta para o próximo ciclo, sem repetir a que o banco já mandou como transação.
 function parcelasProjetadas(
@@ -103,11 +108,7 @@ function parcelasProjetadas(
   proximo: string,
   cicloDe: (data: string) => string,
 ): number {
-  const jaMandadas = new Set(
-    mandadas.map((l) =>
-      chaveDaParcela(l.card_id, l.installment_number, l.installment_total, l.amount_cents, nomeDe(l)),
-    ),
-  );
+  const jaMandadas = new Set(mandadas.map((l) => chaveDaParcela(l, l.installment_number)));
   let soma = 0;
   for (const linha of bases) {
     const nome = nomeDe(linha);
@@ -127,7 +128,7 @@ function parcelasProjetadas(
     for (const fatura of projetadas) {
       if (fatura.cycleKey !== proximo) continue;
       for (const item of fatura.items) {
-        const chave = chaveDaParcela(linha.card_id, item.installment, item.of, linha.amount_cents, nome);
+        const chave = chaveDaParcela(linha, item.installment);
         if (!jaMandadas.has(chave)) soma += Math.abs(linha.amount_cents);
       }
     }

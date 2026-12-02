@@ -176,7 +176,9 @@ describe("GET /api/home", () => {
     expect(inicio.lastSync).toEqual({ at: "2026-11-10T09:12:00.000Z", banks: ["[TEST] Banco"] });
   });
 
-  it("próximo ciclo: soma as faturas dele e a parcela projetada uma vez só", async () => {
+  // Cenário: fatura aberta (ciclo 2026-10) com "LOJA 02/03" e a fatura do próximo ciclo (2026-11). Valores com resto
+  // da divisão (33,33 na base; o banco manda 33,34 na parcela 3/3). As descrições levam a marca da parcela, como as reais.
+  async function cenarioDeParcela() {
     const lar = await criarLar();
     await ciclos(lar);
     await env.DB.batch([
@@ -189,39 +191,53 @@ describe("GET /api/home", () => {
     ]);
     const compra = async (
       id: string,
+      descricao: string,
       fatura: string,
       ciclo: string,
       data: string,
       valor: number,
       parcela?: [number, number],
+      oculto = false,
     ) => {
       await inserirTransacao(lar, {
         id,
         na: "cartao",
         movement: "compra",
         amountCents: -valor,
-        descricao: "[TEST] Geladeira",
+        descricao,
         localDate: data,
       });
       await env.DB.prepare(
-        "UPDATE transactions SET bill_id = ?, cycle_key = ?, installment_number = ?, installment_total = ? WHERE id = ?",
+        "UPDATE transactions SET bill_id = ?, cycle_key = ?, installment_number = ?, installment_total = ?, hidden = ? WHERE id = ?",
       )
-        .bind(fatura, ciclo, parcela?.[0] ?? null, parcela?.[1] ?? null, id)
+        .bind(fatura, ciclo, parcela?.[0] ?? null, parcela?.[1] ?? null, oculto ? 1 : 0, id)
         .run();
     };
-    await compra("p2", "aberta", "2026-10", "2026-10-15", 10_000, [2, 3]);
-    await compra("avulsa", "prox", "2026-11", "2026-11-02", 5_000);
-    const antes = await lerInicio(lar);
-    expect(antes.nextCycle).toEqual({
+    await compra("p2", "[TEST] LOJA 02/03", "aberta", "2026-10", "2026-10-15", 3_333, [2, 3]);
+    await compra("avulsa", "[TEST] Padaria", "prox", "2026-11", "2026-11-02", 5_000);
+    return { lar, compra };
+  }
+
+  it("próximo ciclo: soma as faturas dele e a parcela projetada", async () => {
+    const { lar } = await cenarioDeParcela();
+    expect((await lerInicio(lar)).nextCycle).toEqual({
       key: "2026-11",
       startsOn: "2026-11-11",
       endsOn: "2026-12-10",
-      committedCents: 15_000,
+      committedCents: 8_333,
     });
+  });
 
-    // O banco manda a parcela 3/3 como transação na fatura do próximo ciclo: soma uma vez só.
-    await compra("p3", "prox", "2026-11", "2026-11-15", 10_000, [3, 3]);
-    expect((await lerInicio(lar)).nextCycle.committedCents).toBe(15_000);
+  it("próximo ciclo: a parcela que o banco já mandou (nome com outra marca, valor com resto) soma uma vez só", async () => {
+    const { lar, compra } = await cenarioDeParcela();
+    await compra("p3", "[TEST] LOJA 03/03", "prox", "2026-11", "2026-11-15", 3_334, [3, 3]);
+    expect((await lerInicio(lar)).nextCycle.committedCents).toBe(8_334);
+  });
+
+  it("próximo ciclo: a parcela mandada e oculta não soma e não volta pela projeção", async () => {
+    const { lar, compra } = await cenarioDeParcela();
+    await compra("p3", "[TEST] LOJA 03/03", "prox", "2026-11", "2026-11-15", 3_334, [3, 3], true);
+    expect((await lerInicio(lar)).nextCycle.committedCents).toBe(5_000);
   });
 
   it("outro lar não enxerga nada deste", async () => {

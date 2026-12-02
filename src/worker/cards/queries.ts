@@ -62,7 +62,7 @@ export const sqlParcelasDaBase = (
 ) => `SELECT t.id AS id, b.card_id AS card_id, t.original_description AS original_description,
     t.custom_name AS custom_name, t.movement AS movement, t.counterparty_name AS counterparty_name,
     t.amount_cents AS amount_cents, t.installment_number AS installment_number, t.installment_total AS installment_total,
-    t.hidden AS hidden, b.closes_on AS closes_on
+    t.hidden AS hidden, b.closes_on AS closes_on, t.establishment_key AS establishment_key
   FROM transactions AS t JOIN bills AS b ON b.id = t.bill_id
   WHERE b.card_id IN ${escopo.sql} AND ${COUNTS_SQL} AND t.movement = 'compra' AND t.installment_total > t.installment_number
     AND (b.status = 'aberta' OR (b.status IN ('fechada', 'paga')
