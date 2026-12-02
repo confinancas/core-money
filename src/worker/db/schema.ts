@@ -24,6 +24,8 @@ export const households = sqliteTable(
     pctGoals: integer("pct_goals").notNull().default(10),
     pctPleasures: integer("pct_pleasures").notNull().default(10),
     paidPlan: integer("paid_plan", { mode: "boolean" }).notNull().default(false),
+    // Último horário dos geradores de notificação concluído, como "2026-11-04:manha" (TASK-0702).
+    notificationsSlot: text("notifications_slot"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [
@@ -571,6 +573,32 @@ export const notifications = sqliteTable(
     uniqueIndex("notifications_household_dedupe_uq").on(t.householdId, t.dedupeKey),
     index("notifications_household_created_idx").on(t.householdId, t.createdAt),
     index("notifications_household_unread_idx").on(t.householdId).where(sql`${t.readAt} IS NULL`),
+  ],
+);
+
+// Avisos combinados com a assistente (TASK-0702 cria; a TASK-0504 grava e responde). enabled = 1 só em status 'ativo'.
+export const alerts = sqliteTable(
+  "alerts",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id),
+    kind: text("kind").notNull(),
+    threshold: integer("threshold").notNull(),
+    enabled: integer("enabled").notNull().default(0),
+    createdBy: text("created_by").notNull(),
+    status: text("status").notNull().default("proposto"),
+    createdAt: text("created_at").notNull(),
+    answeredAt: text("answered_at"),
+    answeredBy: text("answered_by"),
+  },
+  (t) => [
+    check("alerts_kind_ck", sql`${t.kind} IN ('limite_pct')`),
+    check("alerts_enabled_ck", sql`${t.enabled} IN (0, 1)`),
+    check("alerts_created_by_ck", sql`${t.createdBy} IN ('ia', 'member')`),
+    check("alerts_status_ck", sql`${t.status} IN ('proposto', 'ativo', 'recusado', 'desligado')`),
+    index("alerts_household_status_idx").on(t.householdId, t.status),
   ],
 );
 
