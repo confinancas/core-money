@@ -230,7 +230,7 @@ describe("buildHomeViewModel", () => {
       resumo(),
       inicio({
         hasBanks: false,
-        insight: { text: "[TEST] 6.410,00", localDate: "2026-10-11" },
+        insight: { text: "[TEST] 6.410,00", localDate: "2026-10-11", alert: true },
         nextCycle: { key: "2026-11", startsOn: "2026-11-11", endsOn: "2026-12-10", committedCents: 500_000 },
         lastSync: { at: "2026-10-11T09:12:00Z", banks: ["Itaú", "Inter"] },
         failedBanks: [{ id: "b1", name: "Inter" }],
@@ -238,7 +238,7 @@ describe("buildHomeViewModel", () => {
       null,
     );
     expect(m.semBancos).toBe(true);
-    expect(m.insight).toBe("[TEST] 6.410,00");
+    expect(m.insight).toEqual({ texto: "[TEST] 6.410,00", alerta: true });
     expect(m.proximoCiclo).toEqual({
       valor: "5.000,00",
       texto: "Compras e parcelas que fecham entre 11/11 e 10/12.",
