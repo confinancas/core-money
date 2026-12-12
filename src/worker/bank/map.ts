@@ -424,6 +424,8 @@ export function mapMovement(tx: PluggyTransaction, kind: "BANK" | "CREDIT"): Mov
 // Um movimento do Pluggy vira uma linha. Conta BANK: contraparte (saída: recebedor; entrada: pagador).
 export function mapTransaction(tx: PluggyTransaction, conta: ContaDaTransacao): MappedTransaction {
   const original_description = tx.descriptionRaw?.trim() || tx.description;
+  // Compra internacional: amount vem na moeda da compra (dólar); o que a fatura cobra é o valor na moeda da conta.
+  const valorNaConta = tx.amountInAccountCurrency ?? tx.amount;
   const base = {
     external_id: tx.id,
     occurred_at: tx.date,
@@ -436,7 +438,7 @@ export function mapTransaction(tx: PluggyTransaction, conta: ContaDaTransacao): 
   };
 
   if (conta.kind === "BANK") {
-    const valor = Math.abs(toCents(tx.amount));
+    const valor = Math.abs(toCents(valorNaConta));
     const entrada = tx.type === "CREDIT";
     const parte = entrada ? tx.paymentData?.payer : tx.paymentData?.receiver;
     return {
@@ -463,7 +465,7 @@ export function mapTransaction(tx: PluggyTransaction, conta: ContaDaTransacao): 
       ? { id: resolucao.billId, card_id: conta.cardId, closes_on: resolucao.closesOn }
       : null,
     movement: mapMovement(tx, "CREDIT"),
-    amount_cents: negativo(toCents(tx.amount)),
+    amount_cents: negativo(toCents(valorNaConta)),
     counterparty_name: null,
     counterparty_doc_masked: null,
     counterparty_bank: null,

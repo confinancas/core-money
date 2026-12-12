@@ -148,6 +148,24 @@ describe("mapTransaction: cenários da especificação", () => {
     });
   });
 
+  it("compra internacional no cartão grava o valor em reais (amountInAccountCurrency), e não o da moeda da compra", () => {
+    const linha = mapTransaction(
+      transacao({ amount: 35, currencyCode: "USD", amountInAccountCurrency: 201.72 }),
+      contaCartao(),
+    );
+
+    expect(linha).toMatchObject({ movement: "compra", amount_cents: -20172 });
+  });
+
+  it("estorno internacional no cartão também usa o valor em reais", () => {
+    const linha = mapTransaction(
+      transacao({ amount: -1.2, currencyCode: "USD", amountInAccountCurrency: -7.06 }),
+      contaCartao(),
+    );
+
+    expect(linha).toMatchObject({ movement: "estorno", amount_cents: 706 });
+  });
+
   it("3. Pagamento no cartão: -2870,40 com PAGAMENTO_FATURA vira +287040", () => {
     const linha = mapTransaction(
       transacao({ amount: -2870.4, operationType: "PAGAMENTO_FATURA", date: "2026-11-05T12:00:00.000Z" }),
