@@ -11,9 +11,9 @@ import {
 import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
 import {
   addDays,
+  addMonthsClamped,
   type Ciclo,
   cycleForDate,
-  daysBetween,
   daysInMonth,
   standardCycle,
 } from "../../shared/cycle";
@@ -138,14 +138,15 @@ export function totalDaNovaAberta(serie: SerieDoCartao): number | null {
 
 // A aberta pode vir sem vencimento (o Pluggy nem sempre manda). Sem ele, o nome da fatura cairia no mês do fechamento e
 // repetiria o da fechada num cartão que fecha num mês e vence no seguinte; as futuras herdam o mesmo buraco. Estima pelo
-// intervalo fechamento → vencimento da última fatura que tem vencimento.
+// vencimento da última fatura que tem um, somado dos meses entre os fechamentos (como as futuras projetadas).
 function estimaVencimentoDaAberta(serie: FaturaDaSerie[]): void {
   const aberta = serie.find((fatura) => fatura.status === "aberta");
   if (!aberta || aberta.dueOn !== null) return;
   const comVencimento = serie.filter((fatura) => fatura.dueOn !== null && fatura.closesOn < aberta.closesOn);
   const modelo = comVencimento[comVencimento.length - 1];
   if (!modelo?.dueOn) return;
-  aberta.dueOn = addDays(aberta.closesOn, daysBetween(modelo.closesOn, modelo.dueOn));
+  const mesDe = (data: string) => Number(data.slice(0, 4)) * 12 + Number(data.slice(5, 7));
+  aberta.dueOn = addMonthsClamped(modelo.dueOn, mesDe(aberta.closesOn) - mesDe(modelo.closesOn));
 }
 
 // Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (mês do vencimento); senão, nenhum.

@@ -59,7 +59,17 @@ describe("vencimento estimado da aberta", () => {
       cicloDe,
     );
     const aberta = serie.faturas.find((f) => f.billId === "a");
-    expect(aberta?.dueOn).toBe("2027-01-04");
+    expect(aberta?.dueOn).toBe("2027-01-05");
+  });
+
+  it("vencimento no começo do mês, depois de um mês curto, continua no mês seguinte ao fechamento", () => {
+    const serie = montarSerie(
+      [fatura("f", "2027-02-24", "fechada", { dueOn: "2027-03-01" }), fatura("a", "2027-03-24", "aberta")],
+      new Map(),
+      [],
+      cicloDe,
+    );
+    expect(serie.faturas.find((f) => f.billId === "a")?.dueOn).toBe("2027-04-01");
   });
 
   it("sem nenhuma fatura com vencimento, a aberta continua sem", () => {
