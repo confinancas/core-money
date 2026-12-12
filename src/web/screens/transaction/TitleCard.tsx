@@ -202,7 +202,7 @@ export function TitleCard({
             </button>
           </div>
           {detalhe.displayName !== original && (
-            <p className="break-words text-[12px] text-ink-2">Original: {original}</p>
+            <p className="wrap-anywhere text-[12px] text-ink-2">Original: {original}</p>
           )}
           {erro !== null && (
             <p role="alert" className="text-[13px] text-danger">
