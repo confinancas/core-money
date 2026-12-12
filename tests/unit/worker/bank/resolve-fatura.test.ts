@@ -142,10 +142,28 @@ describe("resolveCardBill: previsão do Pluggy (billForecastDate)", () => {
 });
 
 describe("mapMovement: PAGAMENTO no cartão (achado da TASK-0207)", () => {
-  it("valor negativo com PAGAMENTO é pagamento de fatura, e não estorno", () => {
-    expect(mapMovement(transacao({ amount: -2870.4, operationType: "PAGAMENTO" }), "CREDIT")).toBe(
-      "pagamento_fatura",
-    );
+  it("valor negativo com PAGAMENTO e o texto de pagamento é pagamento de fatura, e não estorno", () => {
+    expect(
+      mapMovement(
+        transacao({ amount: -2870.4, operationType: "PAGAMENTO", description: "[TEST] PAGAMENTO ON LINE" }),
+        "CREDIT",
+      ),
+    ).toBe("pagamento_fatura");
+    expect(
+      mapMovement(
+        transacao({ amount: -100, operationType: "PAGAMENTO", description: "[TEST] Pagto fatura" }),
+        "CREDIT",
+      ),
+    ).toBe("pagamento_fatura");
+  });
+
+  it("valor negativo com PAGAMENTO e o nome de uma loja é estorno (o Inter usa PAGAMENTO no estorno)", () => {
+    expect(
+      mapMovement(
+        transacao({ amount: -199, operationType: "PAGAMENTO", description: "[TEST] LOJA X SAO PAULO" }),
+        "CREDIT",
+      ),
+    ).toBe("estorno");
   });
 
   it("valor negativo sem operação conhecida continua estorno", () => {
@@ -159,7 +177,16 @@ describe("mapMovement: PAGAMENTO no cartão (achado da TASK-0207)", () => {
       amount_cents: 287040,
       provider_operation_type: "PAGAMENTO",
       provider_category: null,
+      original_description: "[TEST] PAGAMENTO ON LINE",
     } as unknown as LinhaClassificavel;
     expect(isCardPayment(linha)).toBe(true);
+    expect(isCardPayment({ ...linha, original_description: "[TEST] LOJA X SAO PAULO" })).toBe(false);
+    expect(
+      isCardPayment({
+        ...linha,
+        original_description: "[TEST] LOJA X",
+        provider_category: "Credit card payment",
+      }),
+    ).toBe(true);
   });
 });

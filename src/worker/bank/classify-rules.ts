@@ -1,5 +1,5 @@
 import { normalizeStatementText } from "../../shared/statement-text";
-import type { Movement } from "./map";
+import { ehPagamentoDeFatura, type Movement } from "./map";
 
 // Funções puras da classificação (TASK-0207). Sem banco: a classify.ts lê e grava.
 // Regras sobre o movimento de origem (movement_original, ou movement se nunca mudou): assim a classificação é
@@ -116,9 +116,7 @@ export function isCardPayment(linha: LinhaClassificavel): boolean {
   return (
     linha.card_id !== null &&
     linha.amount_cents > 0 &&
-    (linha.provider_operation_type === "PAGAMENTO_FATURA" ||
-      linha.provider_operation_type === "PAGAMENTO" ||
-      linha.provider_category === "Credit card payment")
+    ehPagamentoDeFatura(linha.provider_operation_type, linha.provider_category, linha.original_description)
   );
 }
 
