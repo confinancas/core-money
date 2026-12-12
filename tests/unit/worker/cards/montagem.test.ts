@@ -50,11 +50,20 @@ describe("montarSerie", () => {
     });
     const serie = montarSerie(
       [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
-      // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio.
-      new Map([["banco-jan", 37_416]]),
+      // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio. O total
+      // da futura do banco (com uma compra à vista, 999,00) não entra: só a parcela que casou.
+      new Map([["banco-jan", 37_416 + 99_900]]),
       [parcela("[TEST] Loja", 1, -37_418), parcela("[TEST] Outra", 1, -10_000)],
       cicloDe,
-      [{ closesOn: "2027-01-08", installmentNumber: 2, installmentTotal: 3, key: "[TEST] Loja" }],
+      [
+        {
+          closesOn: "2027-01-08",
+          installmentNumber: 2,
+          installmentTotal: 3,
+          key: "[TEST] Loja",
+          amountCents: 37_416,
+        },
+      ],
     );
     const futuras = serie.faturas.filter((f) => f.status === "futura");
     expect(futuras.map((f) => f.totalCents)).toEqual([37_416 + 10_000, 37_418 + 10_000]);

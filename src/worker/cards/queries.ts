@@ -74,7 +74,8 @@ export const sqlParcelasDaBase = (
 const sqlParcelasMandadas = (escopo: Escopo) => `SELECT b.card_id AS card_id, b.closes_on AS closes_on,
     t.original_description AS original_description, t.custom_name AS custom_name, t.movement AS movement,
     t.counterparty_name AS counterparty_name, t.installment_number AS installment_number,
-    t.installment_total AS installment_total, t.establishment_key AS establishment_key
+    t.installment_total AS installment_total, t.establishment_key AS establishment_key,
+    t.amount_cents AS amount_cents, t.hidden AS hidden
   FROM transactions AS t JOIN bills AS b ON b.id = t.bill_id
   WHERE b.card_id IN ${escopo.sql} AND b.status = 'futura' AND t.removed_at IS NULL AND t.movement = 'compra'
     AND t.installment_total > 1`;
@@ -153,7 +154,7 @@ type LinhaDeParcela = {
   hidden: number;
   establishment_key: string | null;
 };
-type LinhaDeMandada = Omit<LinhaDeParcela, "id" | "amount_cents" | "hidden"> & { closes_on: string };
+type LinhaDeMandada = Omit<LinhaDeParcela, "id"> & { closes_on: string };
 type LinhaDeTotal = { bill_id: string; total_cents: number };
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
 
@@ -204,7 +205,7 @@ function faturasDe(linhasDeFatura: readonly LinhaDeFatura[]): FaturaDoBanco[] {
   }));
 }
 
-const nomeDaLinha = (linha: Omit<LinhaDeMandada, "closes_on">): string =>
+const nomeDaLinha = (linha: Omit<LinhaDeParcela, "id">): string =>
   displayName({
     customName: linha.custom_name,
     movement: linha.movement,
@@ -232,6 +233,7 @@ function mandadasDe(linhasDeMandada: readonly LinhaDeMandada[]): (ParcelaMandada
     installmentNumber: linha.installment_number,
     installmentTotal: linha.installment_total,
     key: linha.establishment_key ?? nomeDaLinha(linha),
+    amountCents: linha.hidden === 1 ? 0 : Math.abs(linha.amount_cents),
   }));
 }
 

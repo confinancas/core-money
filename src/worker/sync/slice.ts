@@ -176,7 +176,7 @@ async function ultimasFaturasReais(
   const resultado = await db.$client
     .prepare(
       `SELECT b.card_id AS card_id, b.closes_on AS closes_on, b.due_on AS due_on FROM json_each(?) AS j
-       JOIN bills AS b ON b.card_id = j.value
+       CROSS JOIN bills AS b ON b.card_id = j.value
        WHERE substr(b.id, 1, 5) <> 'sint:' AND b.status IN ('fechada', 'paga')
        ORDER BY b.closes_on`,
     )
@@ -246,7 +246,9 @@ async function faseInicio(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncCu
     }
     const aberta = abertaDe(conta);
     const vencimento = conta.creditData?.balanceDueDate;
-    const gapDays = aberta && vencimento ? diasEntre(aberta.closes_on, vencimento.slice(0, 10)) : 7;
+    // Só a aberta do Pluggy casa com o vencimento dele: com a estimada, o intervalo sairia de duas faturas diferentes.
+    const doPluggy = openBillFromCard(conta);
+    const gapDays = doPluggy && vencimento ? diasEntre(doPluggy.closes_on, vencimento.slice(0, 10)) : 7;
     return {
       id: conta.id,
       kind: "CREDIT",
