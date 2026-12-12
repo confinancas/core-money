@@ -1,6 +1,10 @@
 import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
-import { CABECALHO_DA_CONFIG, geraConfigDaInstalacao } from "../../../scripts/lib/config-instalacao";
+import {
+  CABECALHO_DA_CONFIG,
+  confereFilaECron,
+  geraConfigDaInstalacao,
+} from "../../../scripts/lib/config-instalacao";
 import { ErroDeUso } from "../../../scripts/lib/marca";
 
 // Um wrangler.jsonc de app, com o que a instalação não pode perder: crons, assets, flags, comentário e migrations_dir.
@@ -26,6 +30,10 @@ const WRANGLER_DO_APP = `{
   ],
   "triggers": {
     "crons": ["0 3 * * *", "*/30 * * * *"]
+  },
+  "queues": {
+    "producers": [{ "binding": "SYNC_QUEUE", "queue": "matrimoney-sync" }],
+    "consumers": [{ "queue": "matrimoney-sync", "max_batch_size": 1 }]
   },
   "observability": { "enabled": true }
 }
@@ -73,5 +81,39 @@ describe("geraConfigDaInstalacao", () => {
     const semBanco = WRANGLER_DO_APP.replace('"binding": "DB"', '"binding": "OUTRO"');
 
     expect(() => geraConfigDaInstalacao(semBanco, DADOS)).toThrow(ErroDeUso);
+  });
+});
+
+describe("confereFilaECron", () => {
+  it("aceita o app com o cron e a fila da importação", () => {
+    expect(() => confereFilaECron(WRANGLER_DO_APP)).not.toThrow();
+  });
+
+  it("sem o cron, recusa e diz o bloco que falta", () => {
+    const semCron = WRANGLER_DO_APP.replace('"crons": ["0 3 * * *", "*/30 * * * *"]', '"crons": []');
+
+    expect(() => confereFilaECron(semCron)).toThrow(/"triggers"/);
+  });
+
+  it("sem o bloco queues, recusa e diz o bloco que falta", () => {
+    const semFila = WRANGLER_DO_APP.replace(/"queues": \{[\s\S]*?\n {2}\},\n/, "");
+
+    expect(semFila).not.toContain("SYNC_QUEUE");
+    expect(() => confereFilaECron(semFila)).toThrow(/"queues"/);
+  });
+
+  it("com o produtor, mas sem o consumidor, recusa", () => {
+    const semConsumidor = WRANGLER_DO_APP.replace(
+      '"consumers": [{ "queue": "matrimoney-sync", "max_batch_size": 1 }]',
+      '"consumers": []',
+    );
+
+    expect(() => confereFilaECron(semConsumidor)).toThrow(ErroDeUso);
+  });
+
+  it("com a fila de outro nome, recusa", () => {
+    const outraFila = WRANGLER_DO_APP.replaceAll("matrimoney-sync", "outra-fila");
+
+    expect(() => confereFilaECron(outraFila)).toThrow(ErroDeUso);
   });
 });
