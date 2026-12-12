@@ -68,6 +68,8 @@ export type PluggyTransaction = {
   description: string;
   descriptionRaw?: string | null;
   amount: number;
+  // Valor na moeda da conta, só presente quando a transação é em outra moeda (compra internacional).
+  amountInAccountCurrency?: number | null;
   type: "DEBIT" | "CREDIT";
   category?: string | null;
   operationType?: string | null;
@@ -424,8 +426,11 @@ export function mapMovement(tx: PluggyTransaction, kind: "BANK" | "CREDIT"): Mov
 // Um movimento do Pluggy vira uma linha. Conta BANK: contraparte (saída: recebedor; entrada: pagador).
 export function mapTransaction(tx: PluggyTransaction, conta: ContaDaTransacao): MappedTransaction {
   const original_description = tx.descriptionRaw?.trim() || tx.description;
-  // Compra internacional: amount vem na moeda da compra (dólar); o que a fatura cobra é o valor na moeda da conta.
-  const valorNaConta = tx.amountInAccountCurrency ?? tx.amount;
+  // Compra internacional: amount vem na moeda da compra (dólar); a fatura cobra o valor na moeda da conta. O sinal
+  // continua o do amount, porque a doc não diz o sinal do outro campo; zero ou nulo ficam com o amount.
+  const valorNaConta = tx.amountInAccountCurrency
+    ? Math.sign(tx.amount) * Math.abs(tx.amountInAccountCurrency)
+    : tx.amount;
   const base = {
     external_id: tx.id,
     occurred_at: tx.date,
