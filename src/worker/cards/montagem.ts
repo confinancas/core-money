@@ -108,12 +108,7 @@ export function montarSerie(
     base ? { closesOn: base.closesOn, dueOn: base.dueOn } : null,
     parcelasDaBase,
     cicloDe,
-    new Map(
-      mandadas.map((p) => [
-        chaveDaParcela(p.closesOn.slice(0, 7), p.installmentNumber, p.installmentTotal, p.key),
-        p.amountCents,
-      ]),
-    ),
+    porChave(mandadas),
   );
   const futuras: FaturaDaSerie[] = projetadas.map((futura) => ({
     billId: null,
@@ -133,6 +128,15 @@ export function montarSerie(
     fechadaAPagar: fechadas[fechadas.length - 1] ?? null,
     futurasCents: futuras.reduce((soma, futura) => soma + futura.totalCents, 0),
   };
+}
+
+function porChave(mandadas: readonly ParcelaMandada[]): Map<string, number[]> {
+  const grupos = new Map<string, number[]>();
+  for (const p of mandadas) {
+    const chave = chaveDaParcela(p.closesOn.slice(0, 7), p.installmentNumber, p.installmentTotal, p.key);
+    grupos.set(chave, [...(grupos.get(chave) ?? []), p.amountCents]);
+  }
+  return grupos;
 }
 
 const deFatura = (fatura: FaturaDaSerie): NonNullable<FaturaAtual> => ({

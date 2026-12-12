@@ -70,6 +70,32 @@ describe("montarSerie", () => {
     expect(futuras[0]?.futureItems.map((item) => item.name)).toEqual(["[TEST] Loja", "[TEST] Outra"]);
   });
 
+  it("duas compras na mesma loja com a mesma parcela: cada uma leva o valor mandado mais perto do dela", () => {
+    const parcela = (amountCents: number) => ({
+      name: "[TEST] Clínica",
+      installmentNumber: 9,
+      installmentTotal: 10,
+      amountCents,
+      hidden: false,
+      key: "[TEST] Clínica",
+    });
+    const mandada = (amountCents: number) => ({
+      closesOn: "2027-01-08",
+      installmentNumber: 10,
+      installmentTotal: 10,
+      key: "[TEST] Clínica",
+      amountCents,
+    });
+    const serie = montarSerie(
+      [fatura("aberta", "2026-12-08", "aberta")],
+      new Map(),
+      [parcela(-19_000), parcela(-17_500)],
+      cicloDe,
+      [mandada(17_501), mandada(19_002)],
+    );
+    expect(serie.futurasCents).toBe(19_002 + 17_501);
+  });
+
   it("a chave do ciclo vem da fatura; sem ela, do calendário (cicloDe)", () => {
     const serie = montarSerie(
       [fatura("a", "2026-10-03", "paga", { cycleKey: "2026-09" }), fatura("b", "2026-11-03", "aberta")],
