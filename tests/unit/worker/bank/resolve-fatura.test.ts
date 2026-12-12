@@ -151,7 +151,7 @@ describe("mapMovement: PAGAMENTO no cartão (achado da TASK-0207)", () => {
     ).toBe("pagamento_fatura");
     expect(
       mapMovement(
-        transacao({ amount: -100, operationType: "PAGAMENTO", description: "[TEST] Pagto fatura" }),
+        transacao({ amount: -100, operationType: "PAGAMENTO", description: "[TEST] PGTO DEBITO CONTA" }),
         "CREDIT",
       ),
     ).toBe("pagamento_fatura");
