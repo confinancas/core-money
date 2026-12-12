@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 type Props = {
   selected: boolean;
   label: string;
-  // Ponto de cor à esquerda. Com ponto, a opção fica com 60 px de altura e, selecionada, a borda pega a cor.
+  // Ponto de cor em cima do texto, os dois centralizados. Com ponto, a opção fica com 60 px de altura e, selecionada, a
+  // borda pega a cor.
   dotColor?: string;
   onSelect: () => void;
   className?: string;
@@ -20,8 +21,10 @@ export function ChoiceTile({ selected, label, dotColor, onSelect, className }: P
       onClick={onSelect}
       style={selected && dotColor ? { borderColor: dotColor } : undefined}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-tile border-[1.5px] bg-card px-3.5 text-left text-[13px] font-semibold text-ink transition-colors",
-        dotColor ? "min-h-[60px]" : "min-h-[52px]",
+        "flex w-full items-center rounded-tile border-[1.5px] bg-card text-[13px] font-semibold text-ink transition-colors",
+        dotColor
+          ? "min-h-[60px] flex-col justify-center gap-1.5 px-2 py-2.5 text-center"
+          : "min-h-[52px] gap-2.5 px-3.5 text-left",
         selected ? "border-primary bg-primary-soft" : "border-tile-border",
         className,
       )}
