@@ -186,8 +186,12 @@ export function TitleCard({
         </form>
       ) : (
         <>
-          <div className="flex items-center justify-center gap-1">
-            <h2 className="min-w-0 break-words text-[20px] font-extrabold text-ink">{detalhe.displayName}</h2>
+          {/* w-full: o cartão centraliza pelo conteúdo, e sem a largura o nome longo não quebra. wrap-anywhere quebra o nome
+              sem espaço ("MP*SAMSUNGELETRONICADA"). */}
+          <div className="flex w-full items-center justify-center gap-1">
+            <h2 className="min-w-0 wrap-anywhere text-[20px] font-extrabold text-ink">
+              {detalhe.displayName}
+            </h2>
             <button
               type="button"
               aria-label="Renomear"
@@ -198,7 +202,7 @@ export function TitleCard({
             </button>
           </div>
           {detalhe.displayName !== original && (
-            <p className="break-words text-[12px] text-ink-2">Original: {original}</p>
+            <p className="wrap-anywhere text-[12px] text-ink-2">Original: {original}</p>
           )}
           {erro !== null && (
             <p role="alert" className="text-[13px] text-danger">

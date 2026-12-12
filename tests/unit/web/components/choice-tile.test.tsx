@@ -24,11 +24,11 @@ describe("ChoiceTile", () => {
     expect(screen.getByRole("radio", { name: "Nós dois" })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("com ponto, fica com 60 px e, selecionada, a borda pega a cor do ponto", () => {
+  it("com ponto, fica com 60 px, o ponto em cima do texto, e, selecionada, a borda pega a cor do ponto", () => {
     render(<ChoiceTile label="Fixos" dotColor="rgb(61, 123, 247)" selected onSelect={() => undefined} />);
 
     const opcao = screen.getByRole("radio", { name: "Fixos" });
-    expect(opcao).toHaveClass("min-h-[60px]");
+    expect(opcao).toHaveClass("min-h-[60px]", "flex-col", "text-center");
     expect(opcao.style.borderColor).toBe("rgb(61, 123, 247)");
   });
 });
