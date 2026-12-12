@@ -31,16 +31,17 @@ export function confereFilaECron(textoDoWranglerJsonc: string): void {
   const crons = config?.triggers?.crons;
   if (!Array.isArray(crons) || crons.length === 0) {
     throw new ErroDeUso(
-      'O wrangler.jsonc do app não tem o cron do núcleo. Copie o bloco "triggers" do wrangler.jsonc do core-money.',
+      `O wrangler.jsonc do app não tem o cron do núcleo. Acrescente: "triggers": { "crons": ["*/5 * * * *"] }`,
     );
   }
-  const produz = config?.queues?.producers?.some(
-    (p) => p?.binding === "SYNC_QUEUE" && p?.queue === FILA_DA_IMPORTACAO,
-  );
-  const consome = config?.queues?.consumers?.some((c) => c?.queue === FILA_DA_IMPORTACAO);
+  const { producers, consumers } = config?.queues ?? {};
+  const produz =
+    Array.isArray(producers) &&
+    producers.some((p) => p?.binding === "SYNC_QUEUE" && p?.queue === FILA_DA_IMPORTACAO);
+  const consome = Array.isArray(consumers) && consumers.some((c) => c?.queue === FILA_DA_IMPORTACAO);
   if (!produz || !consome) {
     throw new ErroDeUso(
-      `O wrangler.jsonc do app não tem a fila ${FILA_DA_IMPORTACAO} (produtor SYNC_QUEUE e consumidor). Copie o bloco "queues" do wrangler.jsonc do core-money.`,
+      `O wrangler.jsonc do app não tem a fila ${FILA_DA_IMPORTACAO} (produtor SYNC_QUEUE e consumidor). Acrescente: "queues": { "producers": [{ "binding": "SYNC_QUEUE", "queue": "${FILA_DA_IMPORTACAO}" }], "consumers": [{ "queue": "${FILA_DA_IMPORTACAO}", "max_batch_size": 1, "max_retries": 3, "max_concurrency": 1 }] }`,
     );
   }
 }

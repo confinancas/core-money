@@ -111,6 +111,13 @@ describe("confereFilaECron", () => {
     expect(() => confereFilaECron(semConsumidor)).toThrow(ErroDeUso);
   });
 
+  it("com produtores fora de uma lista, recusa com a mensagem da fila, e não com TypeError", () => {
+    const malformado = WRANGLER_DO_APP.replace(/"producers": \[[^\]]*\]/, '"producers": {}');
+
+    expect(malformado).toContain('"producers": {}');
+    expect(() => confereFilaECron(malformado)).toThrow(ErroDeUso);
+  });
+
   it("com a fila de outro nome, recusa", () => {
     const outraFila = WRANGLER_DO_APP.replaceAll("matrimoney-sync", "outra-fila");
 
