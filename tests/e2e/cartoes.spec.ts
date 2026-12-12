@@ -218,7 +218,7 @@ test("detalhe: cabeçalho, fatura aberta, balões e cinco faturas no gráfico", 
 
   // O nome é o do banco: o mês do vencimento da aberta (fechamento + 7 dias, como na semente).
   const mesAberto = monthNamePt(addDays(ciclosDeTeste().atual.endsOn, 7).slice(0, 7));
-  await expect(page.getByText(`Fatura de ${mesAberto} · aberta`)).toBeVisible();
+  await expect(page.getByText(`Fatura de ${mesAberto} · aberta`, { exact: true })).toBeVisible();
   await expect(page.getByText(/^Disponível/).first()).toBeVisible();
   await expect(page.getByRole("img", { name: "3.660,00" }).first()).toBeVisible();
   await expect(page.getByRole("img", { name: "6.000,00" }).first()).toBeVisible();

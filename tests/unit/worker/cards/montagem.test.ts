@@ -50,6 +50,24 @@ describe("montarSerie", () => {
   });
 });
 
+describe("vencimento estimado da aberta", () => {
+  it("sem vencimento, a aberta usa o intervalo da última fatura, e o nome não repete o da fechada", () => {
+    const serie = montarSerie(
+      [fatura("f", "2026-11-28", "fechada", { dueOn: "2026-12-05" }), fatura("a", "2026-12-28", "aberta")],
+      new Map(),
+      [],
+      cicloDe,
+    );
+    const aberta = serie.faturas.find((f) => f.billId === "a");
+    expect(aberta?.dueOn).toBe("2027-01-04");
+  });
+
+  it("sem nenhuma fatura com vencimento, a aberta continua sem", () => {
+    const serie = montarSerie([fatura("a", "2026-12-28", "aberta")], new Map(), [], cicloDe);
+    expect(serie.faturas[0]?.dueOn).toBeNull();
+  });
+});
+
 describe("selo e fatura do topo", () => {
   it("fechada a pagar: o selo é vence e o topo é a fechada, com a nova aberta à parte", () => {
     const serie = montarSerie(

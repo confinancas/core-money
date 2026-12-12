@@ -9,7 +9,14 @@ import {
   projectFutureBills,
 } from "../../shared/cards/installments";
 import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
-import { addDays, type Ciclo, cycleForDate, daysInMonth, standardCycle } from "../../shared/cycle";
+import {
+  addDays,
+  type Ciclo,
+  cycleForDate,
+  daysBetween,
+  daysInMonth,
+  standardCycle,
+} from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
 
 export type FaturaDoBanco = {
@@ -73,6 +80,7 @@ export function montarSerie(
       futureItems: [],
     }))
     .sort((a, b) => a.closesOn.localeCompare(b.closesOn));
+  estimaVencimentoDaAberta(doBanco);
 
   const aberta = doBanco.find((fatura) => fatura.status === "aberta") ?? null;
   const fechadas = doBanco.filter((fatura) => fatura.status === "fechada");
@@ -126,6 +134,18 @@ export function faturaAtual(serie: SerieDoCartao): FaturaAtual {
 export function totalDaNovaAberta(serie: SerieDoCartao): number | null {
   if (!serie.fechadaAPagar || !serie.aberta) return null;
   return serie.aberta.totalCents;
+}
+
+// A aberta pode vir sem vencimento (o Pluggy nem sempre manda). Sem ele, o nome da fatura cairia no mês do fechamento e
+// repetiria o da fechada num cartão que fecha num mês e vence no seguinte; as futuras herdam o mesmo buraco. Estima pelo
+// intervalo fechamento → vencimento da última fatura que tem vencimento.
+function estimaVencimentoDaAberta(serie: FaturaDaSerie[]): void {
+  const aberta = serie.find((fatura) => fatura.status === "aberta");
+  if (!aberta || aberta.dueOn !== null) return;
+  const comVencimento = serie.filter((fatura) => fatura.dueOn !== null && fatura.closesOn < aberta.closesOn);
+  const modelo = comVencimento[comVencimento.length - 1];
+  if (!modelo?.dueOn) return;
+  aberta.dueOn = addDays(aberta.closesOn, daysBetween(modelo.closesOn, modelo.dueOn));
 }
 
 // Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (mês do vencimento); senão, nenhum.
