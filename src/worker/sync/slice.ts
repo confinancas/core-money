@@ -7,6 +7,7 @@ import { reconcileHousehold } from "../bank/classify";
 import {
   type BillRow,
   type ContaDaTransacao,
+  estimatedOpenBill,
   mapAccount,
   mapBill,
   mapCard,
@@ -166,6 +167,25 @@ async function completarTipos(
   await applySpendTypesOnImport(db, householdId, lista);
 }
 
+// A última fatura real (do Pluggy, não sintética) de cada cartão: a base da aberta estimada (TASK-0210).
+async function ultimasFaturasReais(
+  db: Db,
+  cardIds: readonly string[],
+): Promise<Map<string, { closes_on: string; due_on: string | null }>> {
+  if (cardIds.length === 0) return new Map();
+  const resultado = await db.$client
+    .prepare(
+      `SELECT b.card_id AS card_id, b.closes_on AS closes_on, b.due_on AS due_on FROM json_each(?) AS j
+       JOIN bills AS b ON b.card_id = j.value
+       WHERE substr(b.id, 1, 5) <> 'sint:' AND b.status IN ('fechada', 'paga')
+       ORDER BY b.closes_on`,
+    )
+    .bind(JSON.stringify(cardIds))
+    .all<{ card_id: string; closes_on: string; due_on: string | null }>();
+  // Em ordem de fechamento: a última gravada de cada cartão fica.
+  return new Map((resultado.results ?? []).map((linha) => [linha.card_id, linha]));
+}
+
 type Dependencias = { fetch?: typeof fetch; agora: Date; nowIso: string; seq: number; tentativa: number };
 
 // O que cada fase devolve: o cursor novo, o total de fatias e as feitas até aqui.
@@ -205,6 +225,12 @@ async function faseInicio(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncCu
 
   const bancarias = contas.filter((conta) => conta.type === "BANK");
   const cartoes = contas.filter((conta) => conta.type === "CREDIT");
+  const ultimasReais = await ultimasFaturasReais(
+    db,
+    cartoes.map((cartao) => cartao.id),
+  );
+  const abertaDe = (conta: PluggyAccount) =>
+    openBillFromCard(conta) ?? estimatedOpenBill(conta, ultimasReais.get(conta.id) ?? null, hoje);
   const linhasDeContas = [...bancarias.map(mapAccount), ...investimentos.map(mapInvestmentAccount)].filter(
     (linha): linha is NonNullable<typeof linha> => linha !== null,
   );
@@ -218,7 +244,7 @@ async function faseInicio(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncCu
       const janelas = diaria ? dailyWindows("BANK", ultimaSincronizacao, hoje) : historyWindows(hoje, MESES);
       return { id: conta.id, kind: "BANK", windows: janelas };
     }
-    const aberta = openBillFromCard(conta);
+    const aberta = abertaDe(conta);
     const vencimento = conta.creditData?.balanceDueDate;
     const gapDays = aberta && vencimento ? diasEntre(aberta.closes_on, vencimento.slice(0, 10)) : 7;
     return {
@@ -236,7 +262,7 @@ async function faseInicio(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncCu
   const comandos = [
     ...upsertAccountsStmts(db, run.bank_item_id, linhasDeContas, dep.nowIso),
     ...upsertCardsStmts(db, run.bank_item_id, cartoes.map(mapCard)),
-    ...cartoes.flatMap((cartao) => upsertBillsStmts(db, { id: cartao.id }, [], openBillFromCard(cartao))),
+    ...cartoes.flatMap((cartao) => upsertBillsStmts(db, { id: cartao.id }, [], abertaDe(cartao))),
   ];
   if (comandos.length > 0) await db.$client.batch(comandos);
   if (instavelNoPluggy) {

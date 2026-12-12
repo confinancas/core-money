@@ -86,6 +86,8 @@ type Compra = {
   nomeCorrigido?: string | null;
   ciclo?: string | null;
   ocorreuEm?: string;
+  // Estabelecimento: o mesmo em todas as parcelas da compra, como no banco.
+  chave?: string;
 };
 
 async function inserirCompra(c: Compra): Promise<void> {
@@ -109,7 +111,7 @@ async function inserirCompra(c: Compra): Promise<void> {
       c.data,
       c.valorCentavos,
       descricao,
-      `TEST ${c.id}`,
+      c.chave ?? `TEST ${c.id}`,
       c.parcela?.[0] ?? null,
       c.parcela?.[1] ?? null,
       c.ciclo ?? null,
@@ -330,6 +332,7 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
     });
     await inserirCompra({
       id: "p-amazon",
+      chave: "TEST AMAZON",
       cartaoId: cartao,
       faturaId: "b-aberta",
       data: "2026-11-02",
@@ -355,6 +358,7 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
     });
     await inserirCompra({
       id: "p-amazon-banco",
+      chave: "TEST AMAZON",
       cartaoId: cartao,
       faturaId: "b-futura-banco",
       data: "2026-12-02",
@@ -388,6 +392,47 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
     const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
     expect(resposta.futureInstallmentsCents).toBe(113_220);
     expect(resposta.openBillsCents).toBe(14_990 + 26_630);
+  });
+
+  it("parcela que o banco já mandou entra com o valor dele, e não com o da base (resto da divisão)", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    await inserirFatura(cartao, {
+      id: "b-aberta",
+      fecha: "2026-11-03",
+      vence: "2026-11-10",
+      status: "aberta",
+    });
+    await inserirCompra({
+      id: "p-base",
+      chave: "TEST LOCADORA",
+      cartaoId: cartao,
+      faturaId: "b-aberta",
+      data: "2026-11-02",
+      valorCentavos: -37_418,
+      parcela: [1, 3],
+      descricao: "[TEST] Locadora",
+    });
+    await inserirFatura(cartao, {
+      id: "b-futura-banco",
+      fecha: "2026-12-03",
+      vence: "2026-12-10",
+      status: "futura",
+    });
+    await inserirCompra({
+      id: "p-banco",
+      chave: "TEST LOCADORA",
+      cartaoId: cartao,
+      faturaId: "b-futura-banco",
+      data: "2026-12-02",
+      valorCentavos: -37_416,
+      parcela: [2, 3],
+      descricao: "[TEST] Locadora",
+    });
+    const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
+    // Dezembro: os 374,16 do banco; janeiro: o banco não mandou, e a projeção repete a base.
+    expect(resposta.futureInstallmentsCents).toBe(37_416 + 37_418);
   });
 
   it("cenário 10: os dois membros do lar veem os mesmos cartões", async () => {
@@ -1050,6 +1095,7 @@ describe("rodada 2: teto de data em 'Últimas compras' (F10)", () => {
     });
     await inserirCompra({
       id: "f10a-loja2",
+      chave: "TEST LOJA",
       cartaoId: cartao,
       faturaId: "f10a-aberta",
       data: "2026-11-02",
@@ -1060,6 +1106,7 @@ describe("rodada 2: teto de data em 'Últimas compras' (F10)", () => {
     });
     await inserirCompra({
       id: "f10a-loja3",
+      chave: "TEST LOJA",
       cartaoId: cartao,
       faturaId: "f10a-dez",
       data: "2026-12-02",
@@ -1069,6 +1116,7 @@ describe("rodada 2: teto de data em 'Últimas compras' (F10)", () => {
     });
     await inserirCompra({
       id: "f10a-loja4",
+      chave: "TEST LOJA",
       cartaoId: cartao,
       faturaId: "f10a-jan",
       data: "2027-01-02",

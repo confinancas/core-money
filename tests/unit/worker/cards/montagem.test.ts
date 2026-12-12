@@ -39,6 +39,28 @@ describe("montarSerie", () => {
     expect(serie.futurasCents).toBe(0);
   });
 
+  it("parcela que o banco já mandou vale o valor dele; a projeção só completa as que faltam", () => {
+    const parcela = (name: string, installmentNumber: number, amountCents: number) => ({
+      name,
+      installmentNumber,
+      installmentTotal: 3,
+      amountCents,
+      hidden: false,
+      key: name,
+    });
+    const serie = montarSerie(
+      [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
+      // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio.
+      new Map([["banco-jan", 37_416]]),
+      [parcela("[TEST] Loja", 1, -37_418), parcela("[TEST] Outra", 1, -10_000)],
+      cicloDe,
+      [{ closesOn: "2027-01-08", installmentNumber: 2, installmentTotal: 3, key: "[TEST] Loja" }],
+    );
+    const futuras = serie.faturas.filter((f) => f.status === "futura");
+    expect(futuras.map((f) => f.totalCents)).toEqual([37_416 + 10_000, 37_418 + 10_000]);
+    expect(futuras[0]?.futureItems.map((item) => item.name)).toEqual(["[TEST] Loja", "[TEST] Outra"]);
+  });
+
   it("a chave do ciclo vem da fatura; sem ela, do calendário (cicloDe)", () => {
     const serie = montarSerie(
       [fatura("a", "2026-10-03", "paga", { cycleKey: "2026-09" }), fatura("b", "2026-11-03", "aberta")],

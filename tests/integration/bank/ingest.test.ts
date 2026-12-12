@@ -447,6 +447,39 @@ describe("ingestTransactions: reaparecimento e fatura", () => {
       await contar("SELECT COUNT(*) AS total FROM bills WHERE id = ? AND status = 'fechada'", aberta.id),
     ).toBe(1);
   });
+
+  it("a futura sintética que fecha antes da aberta já fechou: fica fechada; a de depois continua futura", async () => {
+    const { connectionId } = await criarLar();
+    const itemId = await criarItem(connectionId);
+    const db = dbComMedidor();
+    const { cardId } = await criarCartao(db, itemId);
+    const sintetica = (fecha: string) =>
+      env.DB.prepare(
+        "INSERT INTO bills (id, card_id, closes_on, due_on, amount_cents, status, paid_on, cycle_key) VALUES (?, ?, ?, NULL, NULL, 'futura', NULL, NULL)",
+      ).bind(`sint:${cardId}:${fecha}`, cardId, fecha);
+    await env.DB.batch([sintetica("2026-12-03"), sintetica("2027-02-03")]);
+    const novaAberta: BillRow = {
+      id: `sint:${cardId}:2027-01-03`,
+      closes_on: "2027-01-03",
+      due_on: "2027-01-10",
+      amount_cents: 0,
+      status: "aberta",
+      paid_on: null,
+    };
+
+    await db.$client.batch(upsertBillsStmts(db, { id: cardId }, [], novaAberta));
+
+    const status = await env.DB.prepare(
+      "SELECT closes_on, status FROM bills WHERE card_id = ? ORDER BY closes_on",
+    )
+      .bind(cardId)
+      .all<{ closes_on: string; status: string }>();
+    expect(status.results.filter((f) => f.closes_on >= "2026-12-03")).toEqual([
+      { closes_on: "2026-12-03", status: "fechada" },
+      { closes_on: "2027-01-03", status: "aberta" },
+      { closes_on: "2027-02-03", status: "futura" },
+    ]);
+  });
 });
 
 describe("ingestTransactions: isolamento e futura", () => {

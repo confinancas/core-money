@@ -11,7 +11,13 @@ export type LinhaParcelada = {
   amountCents: number;
   // Oculto (gasto de terceiros) não projeta parcela: não entra em nenhum cálculo.
   hidden: boolean;
+  // A compra entre as faturas: o estabelecimento (sem a marca da parcela). Sem ela, o nome.
+  key?: string;
 };
+
+// Uma parcela que o banco já mandou numa fatura futura: mês do fechamento (AAAA-MM), número, total e a compra.
+export const chaveDaParcela = (mes: string, numero: number, total: number, compra: string): string =>
+  `${mes}|${numero}|${total}|${compra}`;
 
 export type ItemDeParcela = { name: string; installment: number; of: number };
 
@@ -28,10 +34,12 @@ export type FaturaBase = { closesOn: string; dueOn: string | null };
 // Parcelas que caem nas faturas seguintes à base. Para a parcela k de n na base, as parcelas k+1 … n caem nas faturas
 // base+1 … base+(n−k), com o mesmo valor. Fatura j: fecha e vence no mesmo dia da base, j meses depois (preso ao último
 // dia do mês). cicloDe diz a chave do ciclo de uma data de fechamento (o calendário do lar, com o padrão por trás).
+// A parcela em jaMandadas (chaveDaParcela) fica na lista, mas fora do total: quem chama soma o valor que o banco mandou.
 export function projectFutureBills(
   base: FaturaBase | null,
   linhas: readonly LinhaParcelada[],
   cicloDe: (data: string) => string,
+  jaMandadas: ReadonlySet<string> = new Set(),
 ): FaturaProjetada[] {
   if (base === null) return [];
 
@@ -42,7 +50,8 @@ export function projectFutureBills(
     const valor = Math.abs(linha.amountCents);
     for (let j = 1; j <= n - k; j++) {
       const grupo = porMes.get(j) ?? { totalCents: 0, items: [] };
-      grupo.totalCents += valor;
+      const mes = addMonthsClamped(base.closesOn, j).slice(0, 7);
+      if (!jaMandadas.has(chaveDaParcela(mes, k + j, n, linha.key ?? linha.name))) grupo.totalCents += valor;
       grupo.items.push({ name: linha.name, installment: k + j, of: n });
       porMes.set(j, grupo);
     }
