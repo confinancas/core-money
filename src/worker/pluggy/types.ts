@@ -59,6 +59,8 @@ export type PluggyTransaction = {
   descriptionRaw?: string | null;
   amount: number;
   currencyCode: string;
+  // Valor na moeda da conta (o real), só presente quando a transação é em outra moeda: compra internacional no cartão.
+  amountInAccountCurrency?: number | null;
   type: "DEBIT" | "CREDIT";
   status: "POSTED" | "PENDING";
   category: string | null;
