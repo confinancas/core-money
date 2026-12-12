@@ -50,6 +50,34 @@ describe("montarSerie", () => {
   });
 });
 
+describe("vencimento estimado da aberta", () => {
+  it("sem vencimento, a aberta usa o intervalo da última fatura, e o nome não repete o da fechada", () => {
+    const serie = montarSerie(
+      [fatura("f", "2026-11-28", "fechada", { dueOn: "2026-12-05" }), fatura("a", "2026-12-28", "aberta")],
+      new Map(),
+      [],
+      cicloDe,
+    );
+    const aberta = serie.faturas.find((f) => f.billId === "a");
+    expect(aberta?.dueOn).toBe("2027-01-05");
+  });
+
+  it("vencimento no começo do mês, depois de um mês curto, continua no mês seguinte ao fechamento", () => {
+    const serie = montarSerie(
+      [fatura("f", "2027-02-24", "fechada", { dueOn: "2027-03-01" }), fatura("a", "2027-03-24", "aberta")],
+      new Map(),
+      [],
+      cicloDe,
+    );
+    expect(serie.faturas.find((f) => f.billId === "a")?.dueOn).toBe("2027-04-01");
+  });
+
+  it("sem nenhuma fatura com vencimento, a aberta continua sem", () => {
+    const serie = montarSerie([fatura("a", "2026-12-28", "aberta")], new Map(), [], cicloDe);
+    expect(serie.faturas[0]?.dueOn).toBeNull();
+  });
+});
+
 describe("selo e fatura do topo", () => {
   it("fechada a pagar: o selo é vence e o topo é a fechada, com a nova aberta à parte", () => {
     const serie = montarSerie(
@@ -69,11 +97,11 @@ describe("selo e fatura do topo", () => {
     expect(totalDaNovaAberta(serie)).toBe(41_000);
   });
 
-  it("sem fechada a pagar: o topo é a aberta, sem total da nova aberta, e o selo é a última paga", () => {
+  it("sem fechada a pagar: o topo é a aberta, sem total da nova aberta, e o selo é a última paga, com o mês do vencimento", () => {
     const serie = montarSerie(
       [
         fatura("p1", "2026-08-03", "paga", { cycleKey: "2026-08" }),
-        fatura("p2", "2026-09-03", "paga", { cycleKey: "2026-09" }),
+        fatura("p2", "2026-09-03", "paga", { cycleKey: "2026-09", dueOn: "2026-10-10" }),
         fatura("a", "2026-11-03", "aberta"),
       ],
       new Map(),
@@ -82,7 +110,7 @@ describe("selo e fatura do topo", () => {
     );
     expect(faturaAtual(serie)).toMatchObject({ state: "aberta", billId: "a" });
     expect(totalDaNovaAberta(serie)).toBeNull();
-    expect(selo(serie)).toEqual({ kind: "paga", cycleKey: "2026-09" });
+    expect(selo(serie)).toEqual({ kind: "paga", mes: "2026-10" });
   });
 
   it("fechada a pagar sem vencimento não tem selo", () => {

@@ -24,8 +24,8 @@ export function seloDeVencimento(vencimento: string, hoje: string): { texto: str
 }
 
 // Selo da última fatura paga: "Setembro paga", em verde.
-export function seloDePaga(cycleKey: string): { texto: string; tom: TomDoSelo } {
-  return { texto: `${capitalizada(monthNamePt(cycleKey))} paga`, tom: "sucesso" };
+export function seloDePaga(mes: string): { texto: string; tom: TomDoSelo } {
+  return { texto: `${capitalizada(monthNamePt(mes))} paga`, tom: "sucesso" };
 }
 
 // Número com uma casa decimal e vírgula: 12.3 → "12,3".

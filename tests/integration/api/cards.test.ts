@@ -231,7 +231,7 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
       label: "[TEST] Nubank",
       last4: "1234",
       limitCents: null,
-      badge: { kind: "paga", cycleKey: "2026-09" },
+      badge: { kind: "paga", mes: "2026-09" },
       current: {
         state: "aberta",
         billId: "b-nu-nov",
@@ -572,7 +572,7 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
       dueOn: "2026-11-10",
       totalCents: 234_000,
     });
-    expect(detalhe.badge).toEqual({ kind: "paga", cycleKey: "2026-09" });
+    expect(detalhe.badge).toEqual({ kind: "paga", mes: "2026-09" });
     expect(detalhe.bills.map((b) => [b.billId, b.status, b.totalCents])).toEqual([
       ["b-nu-set", "paga", 0],
       ["b-nu-nov", "aberta", 234_000],

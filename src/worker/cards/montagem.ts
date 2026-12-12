@@ -8,7 +8,15 @@ import {
   type LinhaParcelada,
   projectFutureBills,
 } from "../../shared/cards/installments";
-import { addDays, type Ciclo, cycleForDate, daysInMonth, standardCycle } from "../../shared/cycle";
+import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
+import {
+  addDays,
+  addMonthsClamped,
+  type Ciclo,
+  cycleForDate,
+  daysInMonth,
+  standardCycle,
+} from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
 
 export type FaturaDoBanco = {
@@ -32,7 +40,7 @@ export type FaturaDaSerie = {
   futureItems: ItemDeParcela[];
 };
 
-export type Selo = { kind: "vence"; dueOn: string } | { kind: "paga"; cycleKey: string } | null;
+export type Selo = { kind: "vence"; dueOn: string } | { kind: "paga"; mes: string } | null;
 
 export type FaturaAtual = {
   state: "aberta" | "fechada";
@@ -72,6 +80,7 @@ export function montarSerie(
       futureItems: [],
     }))
     .sort((a, b) => a.closesOn.localeCompare(b.closesOn));
+  estimaVencimentoDaAberta(doBanco);
 
   const aberta = doBanco.find((fatura) => fatura.status === "aberta") ?? null;
   const fechadas = doBanco.filter((fatura) => fatura.status === "fechada");
@@ -127,13 +136,26 @@ export function totalDaNovaAberta(serie: SerieDoCartao): number | null {
   return serie.aberta.totalCents;
 }
 
-// Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (ciclo dela); senão, nenhum.
+// A aberta pode vir sem vencimento (o Pluggy nem sempre manda). Sem ele, o nome da fatura cairia no mês do fechamento e
+// repetiria o da fechada num cartão que fecha num mês e vence no seguinte; as futuras herdam o mesmo buraco. Estima pelo
+// vencimento da última fatura que tem um, somado dos meses entre os fechamentos (como as futuras projetadas).
+function estimaVencimentoDaAberta(serie: FaturaDaSerie[]): void {
+  const aberta = serie.find((fatura) => fatura.status === "aberta");
+  if (!aberta || aberta.dueOn !== null) return;
+  const comVencimento = serie.filter((fatura) => fatura.dueOn !== null && fatura.closesOn < aberta.closesOn);
+  const modelo = comVencimento[comVencimento.length - 1];
+  if (!modelo?.dueOn) return;
+  const mesDe = (data: string) => Number(data.slice(0, 4)) * 12 + Number(data.slice(5, 7));
+  aberta.dueOn = addMonthsClamped(modelo.dueOn, mesDe(aberta.closesOn) - mesDe(modelo.closesOn));
+}
+
+// Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (mês do vencimento); senão, nenhum.
 export function selo(serie: SerieDoCartao): Selo {
   const fechada = serie.fechadaAPagar;
   if (fechada) return fechada.dueOn === null ? null : { kind: "vence", dueOn: fechada.dueOn };
   const pagas = serie.faturas.filter((fatura) => fatura.status === "paga");
   const ultimaPaga = pagas[pagas.length - 1];
-  return ultimaPaga ? { kind: "paga", cycleKey: ultimaPaga.cycleKey } : null;
+  return ultimaPaga ? { kind: "paga", mes: mesDaFatura(ultimaPaga) } : null;
 }
 
 // Média das até seis últimas faturas paga ou fechada, arredondada. Sem nenhuma, a média é zero e meses é zero.

@@ -1,4 +1,5 @@
 import type { FaturaDaSerie } from "../../../shared/api/cards";
+import { mesDaFatura } from "../../../shared/cards/mes-da-fatura";
 import { formatDayMonth, monthNamePt, monthYearShortPt } from "../../../shared/format/dates";
 import { BillsChart } from "../../components/charts/BillsChart";
 import { IconeSeta } from "../../components/icons";
@@ -24,10 +25,10 @@ export function FaturasDoCartao({
   const fatura = faturas[selecionada];
   if (fatura === undefined) return null;
   const ultimo = faturas.length - 1;
-  const mesDoCiclo =
-    fatura.cycleKey.slice(0, 4) === hoje.slice(0, 4)
-      ? monthNamePt(fatura.cycleKey)
-      : `${monthNamePt(fatura.cycleKey)}/${fatura.cycleKey.slice(2, 4)}`;
+  // O nome é o do banco (mês do vencimento); a série continua na ordem do ciclo.
+  const mes = mesDaFatura(fatura);
+  const nomeDoMes =
+    mes.slice(0, 4) === hoje.slice(0, 4) ? monthNamePt(mes) : `${monthNamePt(mes)}/${mes.slice(2, 4)}`;
   const sufixo =
     fatura.status === "aberta" ? "· aberta, até hoje" : fatura.status === "futura" ? "· futura" : "· fechada";
   const pilula = pilulaDoStatus(fatura, faturas[selecionada - 1]);
@@ -43,7 +44,7 @@ export function FaturasDoCartao({
           desabilitada={selecionada === 0}
           onClick={() => aoSelecionar(Math.max(0, selecionada - 1))}
         />
-        <p className="text-[13px] font-bold text-ink-2">{monthYearShortPt(fatura.cycleKey)}</p>
+        <p className="text-[13px] font-bold text-ink-2">{monthYearShortPt(mes)}</p>
         <SetaDaFatura
           direcao="proxima"
           desabilitada={selecionada === ultimo}
@@ -53,7 +54,7 @@ export function FaturasDoCartao({
 
       <div className="flex flex-col gap-2">
         <p className="text-[14px] font-bold text-ink-2">
-          Fatura de {mesDoCiclo} {sufixo}
+          Fatura de {nomeDoMes} {sufixo}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Money cents={fatura.totalCents} className="text-[28px] font-extrabold" />
