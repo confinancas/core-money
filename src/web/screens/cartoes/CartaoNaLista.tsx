@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { CartaoResumo } from "../../../shared/api/cards";
+import { mesDaFatura } from "../../../shared/cards/mes-da-fatura";
 import { formatDayMonth, monthNamePt } from "../../../shared/format/dates";
 import { IconeCartao, IconeCheck } from "../../components/icons";
 import { Money } from "../../components/ui/money";
@@ -16,7 +17,7 @@ export function CartaoNaLista({ cartao, hoje }: { cartao: CartaoResumo; hoje: st
       ? null
       : cartao.badge.kind === "vence"
         ? seloDeVencimento(cartao.badge.dueOn, hoje)
-        : seloDePaga(cartao.badge.cycleKey);
+        : seloDePaga(cartao.badge.mes);
   const paga = cartao.badge?.kind === "paga";
   const temLimite = cartao.limitCents !== null && cartao.availableCents !== null && cartao.limitCents > 0;
   const usado = temLimite ? limiteUsadoPct(cartao.limitCents ?? 0, cartao.availableCents ?? 0) : 0;
@@ -38,7 +39,7 @@ export function CartaoNaLista({ cartao, hoje }: { cartao: CartaoResumo; hoje: st
           <p className="text-[16px] font-extrabold">{cartao.bankName}</p>
           <p className="text-[13px] text-ink-2">
             final {cartao.last4}
-            {atual ? ` · ciclo de ${monthNamePt(atual.cycleKey)}` : ""}
+            {atual ? ` · fatura de ${monthNamePt(mesDaFatura(atual))}` : ""}
           </p>
         </div>
         {selo !== null && (

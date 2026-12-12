@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import type { RespostaDeCartao } from "../../shared/api/cards";
+import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
 import { formatDayMonth, monthNamePt } from "../../shared/format/dates";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { fetchCard } from "../api/cards";
@@ -72,7 +73,7 @@ function Topo({ dados, hoje }: { dados: RespostaDeCartao; hoje: string }) {
       ? null
       : badge.kind === "vence"
         ? seloDeVencimento(badge.dueOn, hoje)
-        : seloDePaga(badge.cycleKey);
+        : seloDePaga(badge.mes);
 
   return (
     <div className="mt-2 flex flex-col gap-4 text-white">
@@ -80,7 +81,7 @@ function Topo({ dados, hoje }: { dados: RespostaDeCartao; hoje: string }) {
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[13px] font-semibold text-white/82">
-              Fatura aberta · ciclo de {monthNamePt(open.cycleKey)}
+              Fatura de {monthNamePt(mesDaFatura(open))} · aberta
             </p>
             {selo !== null && (
               <span className="inline-flex items-center gap-1 rounded-full border border-white/28 bg-white/18 px-2.5 py-[3px] text-[12px] font-extrabold">

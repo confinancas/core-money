@@ -1,5 +1,6 @@
 import type { FaturaDaSerie } from "../../../shared/api/cards";
 import { billsWindow } from "../../../shared/cards/installments";
+import { mesDaFatura } from "../../../shared/cards/mes-da-fatura";
 import { monthAbbrPt, monthNamePt } from "../../../shared/format/dates";
 import { formatMoney } from "../../../shared/money";
 import { type BarraDoGrafico, MonthBars, type VariantDaBarra } from "./MonthBars";
@@ -20,7 +21,7 @@ function variantDe(fatura: FaturaDaSerie | null): VariantDaBarra {
 
 function rotuloDe(fatura: FaturaDaSerie | null): string {
   if (fatura === null) return "";
-  return monthAbbrPt(`${fatura.cycleKey}-01`);
+  return monthAbbrPt(`${mesDaFatura(fatura)}-01`);
 }
 
 export function BillsChart({
@@ -42,7 +43,7 @@ export function BillsChart({
     const nome =
       fatura === null
         ? ""
-        : `Fatura de ${monthNamePt(fatura.cycleKey)}, ${formatMoney(fatura.totalCents, "none")}`;
+        : `Fatura de ${monthNamePt(mesDaFatura(fatura))}, ${formatMoney(fatura.totalCents, "none")}`;
     return {
       key: `${indice}`,
       label: rotuloDe(fatura),

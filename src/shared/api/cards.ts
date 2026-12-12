@@ -13,11 +13,11 @@ export const ItemDeParcelaSchema = z.object({
   of: z.number().int(),
 });
 
-// Selo do cartão: fatura fechada a pagar (vence), ou a última paga (paga, no ciclo dela).
+// Selo do cartão: fatura fechada a pagar (vence), ou a última paga (paga, com o mês do vencimento, como o banco chama).
 export const SeloSchema = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("vence"), dueOn: Data }),
-    z.object({ kind: z.literal("paga"), cycleKey: ChaveDeCiclo }),
+    z.object({ kind: z.literal("paga"), mes: ChaveDeCiclo }),
   ])
   .nullable();
 

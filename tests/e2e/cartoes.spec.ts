@@ -144,8 +144,8 @@ async function semRolagemHorizontal(page: Page): Promise<void> {
   expect(medida.rolagem).toBeLessThanOrEqual(medida.janela);
 }
 
-// O cartão é o link com o final e o ciclo; as compras recentes também levam o nome do banco, então não serve.
-const cartaoNaLista = (page: Page) => page.getByRole("link", { name: /final 7777 · ciclo de/ });
+// O cartão é o link com o final e a fatura; as compras recentes também levam o nome do banco, então não serve.
+const cartaoNaLista = (page: Page) => page.getByRole("link", { name: /final 7777 · fatura de/ });
 
 test("lista: cartão com a fatura aberta, o limite usado e os balões do topo", async ({ page }, info) => {
   await page.goto("/cartoes");
@@ -216,8 +216,9 @@ test("detalhe: cabeçalho, fatura aberta, balões e cinco faturas no gráfico", 
     page.getByRole("heading", { name: `${NOME_DO_BANCO} · final ${FINAL}`, level: 1 }),
   ).toBeVisible();
 
-  const mesAberto = monthNamePt(ciclosDeTeste().atual.key);
-  await expect(page.getByText(`Fatura aberta · ciclo de ${mesAberto}`)).toBeVisible();
+  // O nome é o do banco: o mês do vencimento da aberta (fechamento + 7 dias, como na semente).
+  const mesAberto = monthNamePt(addDays(ciclosDeTeste().atual.endsOn, 7).slice(0, 7));
+  await expect(page.getByText(`Fatura de ${mesAberto} · aberta`)).toBeVisible();
   await expect(page.getByText(/^Disponível/).first()).toBeVisible();
   await expect(page.getByRole("img", { name: "3.660,00" }).first()).toBeVisible();
   await expect(page.getByRole("img", { name: "6.000,00" }).first()).toBeVisible();

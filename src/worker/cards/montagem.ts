@@ -8,6 +8,7 @@ import {
   type LinhaParcelada,
   projectFutureBills,
 } from "../../shared/cards/installments";
+import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
 import { addDays, type Ciclo, cycleForDate, daysInMonth, standardCycle } from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
 
@@ -32,7 +33,7 @@ export type FaturaDaSerie = {
   futureItems: ItemDeParcela[];
 };
 
-export type Selo = { kind: "vence"; dueOn: string } | { kind: "paga"; cycleKey: string } | null;
+export type Selo = { kind: "vence"; dueOn: string } | { kind: "paga"; mes: string } | null;
 
 export type FaturaAtual = {
   state: "aberta" | "fechada";
@@ -127,13 +128,13 @@ export function totalDaNovaAberta(serie: SerieDoCartao): number | null {
   return serie.aberta.totalCents;
 }
 
-// Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (ciclo dela); senão, nenhum.
+// Selo: fechada a pagar → vence (vencimento); senão, a última paga → paga (mês do vencimento); senão, nenhum.
 export function selo(serie: SerieDoCartao): Selo {
   const fechada = serie.fechadaAPagar;
   if (fechada) return fechada.dueOn === null ? null : { kind: "vence", dueOn: fechada.dueOn };
   const pagas = serie.faturas.filter((fatura) => fatura.status === "paga");
   const ultimaPaga = pagas[pagas.length - 1];
-  return ultimaPaga ? { kind: "paga", cycleKey: ultimaPaga.cycleKey } : null;
+  return ultimaPaga ? { kind: "paga", mes: mesDaFatura(ultimaPaga) } : null;
 }
 
 // Média das até seis últimas faturas paga ou fechada, arredondada. Sem nenhuma, a média é zero e meses é zero.
