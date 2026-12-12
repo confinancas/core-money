@@ -22,5 +22,10 @@
   ],
   "observability": { "enabled": true },
   // O cron do despachante (TASK-0303): um Cron Trigger só, como o app declara no próprio wrangler.jsonc.
-  "triggers": { "crons": ["*/5 * * * *"] }
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // A fila da importação (TASK-0204), com o nome que o instalador cria.
+  "queues": {
+    "producers": [{ "binding": "SYNC_QUEUE", "queue": "matrimoney-sync" }],
+    "consumers": [{ "queue": "matrimoney-sync", "max_batch_size": 1, "max_retries": 3, "max_concurrency": 1 }]
+  }
 }

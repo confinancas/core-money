@@ -4,7 +4,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { generateAccessCode, normalizeAccessCode, sha256Hex } from "../src/shared/access-code";
-import { CONFIG_DA_INSTALACAO, geraConfigDaInstalacao, leWranglerJsonc } from "./lib/config-instalacao";
+import {
+  CONFIG_DA_INSTALACAO,
+  confereFilaECron,
+  FILA_DA_IMPORTACAO,
+  geraConfigDaInstalacao,
+  leWranglerJsonc,
+} from "./lib/config-instalacao";
 import { confirmaConta } from "./lib/conta";
 import { ensureSecrets } from "./lib/ensure-secrets";
 import { caminhoDoEstado, type EstadoDaInstalacao, gravaEstado, lerEstado } from "./lib/estado";
@@ -110,6 +116,7 @@ async function executaInstalacao(opcoes: OpcoesInstalar): Promise<number> {
   const estadoAnterior = lerEstado(caminhoEstado);
   // Lido já no começo: sem wrangler.jsonc, o comando para antes de criar qualquer coisa na Cloudflare.
   const textoDoWrangler = leWranglerJsonc(pastaApp);
+  confereFilaECron(textoDoWrangler);
 
   // Passo 2: a conta é conferida antes de qualquer escrita.
   const conta = await confirmaConta(wrangler, terminal, sim, opcoes.definirConta);
@@ -140,7 +147,7 @@ async function executaInstalacao(opcoes: OpcoesInstalar): Promise<number> {
   await wrangler.aplicaMigracoes(bancoNome, CONFIG_DA_INSTALACAO);
   terminal.escreve("✔ Migrações aplicadas.");
   // A fila da importação (TASK-0204): o Worker a declara como produtor e consumidor, então ela existe antes do deploy.
-  await wrangler.criaFilaSeNaoExiste("matrimoney-sync");
+  await wrangler.criaFilaSeNaoExiste(FILA_DA_IMPORTACAO);
   terminal.escreve("✔ Fila de sincronização pronta.");
   let url: string;
   try {

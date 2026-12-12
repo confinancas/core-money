@@ -16,6 +16,36 @@ export function leWranglerJsonc(pastaApp: string): string {
   return readFileSync(caminho, "utf8");
 }
 
+// A fila da importação (TASK-0204): o instalador a cria com este nome, e o wrangler.jsonc do app a declara.
+export const FILA_DA_IMPORTACAO = "matrimoney-sync";
+
+type ConfigDoApp = {
+  triggers?: { crons?: unknown };
+  queues?: { producers?: { binding?: unknown; queue?: unknown }[]; consumers?: { queue?: unknown }[] };
+};
+
+// Sem o cron e a fila, o deploy passa, mas a importação fica parada em 0% e as tarefas do cron nunca rodam
+// (aconteceu no app em 2026-12-12). Recusa antes de criar qualquer coisa na Cloudflare.
+export function confereFilaECron(textoDoWranglerJsonc: string): void {
+  const config = parse(textoDoWranglerJsonc) as ConfigDoApp | undefined;
+  const crons = config?.triggers?.crons;
+  if (!Array.isArray(crons) || crons.length === 0) {
+    throw new ErroDeUso(
+      `O wrangler.jsonc do app não tem o cron do núcleo. Acrescente: "triggers": { "crons": ["*/5 * * * *"] }`,
+    );
+  }
+  const { producers, consumers } = config?.queues ?? {};
+  const produz =
+    Array.isArray(producers) &&
+    producers.some((p) => p?.binding === "SYNC_QUEUE" && p?.queue === FILA_DA_IMPORTACAO);
+  const consome = Array.isArray(consumers) && consumers.some((c) => c?.queue === FILA_DA_IMPORTACAO);
+  if (!produz || !consome) {
+    throw new ErroDeUso(
+      `O wrangler.jsonc do app não tem a fila ${FILA_DA_IMPORTACAO} (produtor SYNC_QUEUE e consumidor). Acrescente: "queues": { "producers": [{ "binding": "SYNC_QUEUE", "queue": "${FILA_DA_IMPORTACAO}" }], "consumers": [{ "queue": "${FILA_DA_IMPORTACAO}", "max_batch_size": 1, "max_retries": 3, "max_concurrency": 1 }] }`,
+    );
+  }
+}
+
 export const CABECALHO_DA_CONFIG =
   "// Gerado por npm run instalar. Não edite: o próximo instalar sobrescreve.";
 

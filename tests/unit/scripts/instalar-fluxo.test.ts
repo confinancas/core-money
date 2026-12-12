@@ -288,6 +288,23 @@ describe("entradas inválidas", () => {
     expect(chamadasDo(estado, "d1", "create")).toHaveLength(0);
   });
 
+  it("com o wrangler.jsonc sem a fila da importação, para antes de criar o banco na Cloudflare", async () => {
+    const pasta = novaPasta();
+    const semFila = readFileSync(join(pasta, "wrangler.jsonc"), "utf8").replace(
+      /"queues": \{[\s\S]*?\n {2}\},\n/,
+      "",
+    );
+    writeFileSync(join(pasta, "wrangler.jsonc"), semFila);
+    const estado = estadoInicial();
+    const { terminal, linhas } = criaTerminalFalso(["s"]);
+
+    const codigo = await instalar(opcoesDeInstalacao({ pastaApp: pasta, estado, terminal }));
+
+    expect(codigo).toBe(1);
+    expect(linhas.join("\n")).toContain("não tem a fila matrimoney-sync");
+    expect(chamadasDo(estado, "d1", "create")).toHaveLength(0);
+  });
+
   it("com Node abaixo de 22, recusa antes de mexer em qualquer coisa", async () => {
     const pasta = novaPasta();
     const estado = estadoInicial();

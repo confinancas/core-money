@@ -44,6 +44,10 @@ export const WRANGLER_DO_APP = `{
   "triggers": {
     "crons": ["0 3 * * *"]
   },
+  "queues": {
+    "producers": [{ "binding": "SYNC_QUEUE", "queue": "matrimoney-sync" }],
+    "consumers": [{ "queue": "matrimoney-sync", "max_batch_size": 1 }]
+  },
   "observability": { "enabled": true }
 }
 `;
