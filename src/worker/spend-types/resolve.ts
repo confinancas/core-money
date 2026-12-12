@@ -5,7 +5,7 @@ import { SPEND_TYPE_DEFS, type SpendType } from "../../shared/spend-types";
 // (resolveSpendType) é o mesmo predicado, linha a linha, e a matriz de testes compara os dois.
 //
 // Quem grava spend_type é src/worker/categorization/apply.ts (herança junto com a categoria), derive.ts (rederivação,
-// padrão e regras automáticas) e a carga inicial da migração 0008. Nenhum outro arquivo grava o tipo.
+// padrão e regras automáticas) a carga inicial da migração 0008 e o estorno corrigido pela 0022. Nenhum outro arquivo grava o tipo.
 
 export const ORIGENS_DO_TIPO = ["escolhido", "regra", "categoria", "padrao"] as const;
 export type OrigemDoTipo = (typeof ORIGENS_DO_TIPO)[number];

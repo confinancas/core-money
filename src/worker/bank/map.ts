@@ -388,6 +388,18 @@ export function mascararDocumento(valor: string | null | undefined): string | nu
   return null;
 }
 
+// Entrada no cartão que é pagamento da fatura. PAGAMENTO (TASK-0207) é genérico: o Inter manda essa operação também no
+// estorno de uma compra, então ela só vale com "PAGAMENTO", "PAGTO" ou "PGTO" no texto ("PAGAMENTO ON LINE"). A migração 0022
+// corrige as linhas gravadas antes desta regra; mantenha as duas iguais.
+export function ehPagamentoDeFatura(
+  operacao: string | null,
+  categoria: string | null | undefined,
+  descricao: string,
+): boolean {
+  if (operacao === "PAGAMENTO_FATURA" || categoria === "Credit card payment") return true;
+  return operacao === "PAGAMENTO" && /PAGAMENTO|PAGTO|PGTO/i.test(descricao);
+}
+
 // Movimento pela conta e pelo sinal. Conta BANK: DEBIT é saída, CREDIT é entrada. Cartão: valor do Pluggy negativo é pagamento.
 export function mapMovement(tx: PluggyTransaction, kind: "BANK" | "CREDIT"): Movement {
   const operacao = tx.operationType ?? "";
@@ -395,12 +407,7 @@ export function mapMovement(tx: PluggyTransaction, kind: "BANK" | "CREDIT"): Mov
 
   if (kind === "CREDIT") {
     if (tx.amount >= 0) return "compra";
-    // PAGAMENTO (TASK-0207): o valor negativo do cartão com essa operação é pagamento, e não estorno.
-    if (
-      operacao === "PAGAMENTO_FATURA" ||
-      operacao === "PAGAMENTO" ||
-      tx.category === "Credit card payment"
-    ) {
+    if (ehPagamentoDeFatura(operacao, tx.category, tx.descriptionRaw?.trim() || tx.description)) {
       return "pagamento_fatura";
     }
     if (operacao === "ESTORNO") return "estorno";
