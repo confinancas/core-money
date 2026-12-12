@@ -12,6 +12,7 @@ import {
   mediaDasSeis,
   melhorDia,
   montarSerie,
+  type ParcelaMandada,
   paraCompra,
   rotuloDoCartao,
   selo,
@@ -68,6 +69,16 @@ export const sqlParcelasDaBase = (
     AND (b.status = 'aberta' OR (b.status IN ('fechada', 'paga')
       AND b.id = (SELECT f.id FROM bills AS f WHERE f.card_id = b.card_id AND f.status IN ('fechada', 'paga') ORDER BY f.closes_on DESC LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM bills AS a WHERE a.card_id = b.card_id AND a.status = 'aberta')))`;
+
+// Parcelas que o banco já mandou nas faturas futuras (também as ocultas: não voltam pela projeção).
+const sqlParcelasMandadas = (escopo: Escopo) => `SELECT b.card_id AS card_id, b.closes_on AS closes_on,
+    t.original_description AS original_description, t.custom_name AS custom_name, t.movement AS movement,
+    t.counterparty_name AS counterparty_name, t.installment_number AS installment_number,
+    t.installment_total AS installment_total, t.establishment_key AS establishment_key,
+    t.amount_cents AS amount_cents, t.hidden AS hidden
+  FROM transactions AS t JOIN bills AS b ON b.id = t.bill_id
+  WHERE b.card_id IN ${escopo.sql} AND b.status = 'futura' AND t.removed_at IS NULL AND t.movement = 'compra'
+    AND t.installment_total > 1`;
 
 const SQL_CALENDARIO = `SELECT k.key AS key, k.starts_on AS starts_on, k.ends_on AS ends_on FROM cycles AS k
   WHERE k.household_id = ? ORDER BY k.starts_on`;
@@ -141,7 +152,9 @@ type LinhaDeParcela = {
   installment_number: number;
   installment_total: number;
   hidden: number;
+  establishment_key: string | null;
 };
+type LinhaDeMandada = Omit<LinhaDeParcela, "id"> & { closes_on: string };
 type LinhaDeTotal = { bill_id: string; total_cents: number };
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
 
@@ -192,19 +205,35 @@ function faturasDe(linhasDeFatura: readonly LinhaDeFatura[]): FaturaDoBanco[] {
   }));
 }
 
+const nomeDaLinha = (linha: Omit<LinhaDeParcela, "id">): string =>
+  displayName({
+    customName: linha.custom_name,
+    movement: linha.movement,
+    counterpartyName: linha.counterparty_name,
+    originalDescription: linha.original_description,
+  });
+
 function parcelasDe(linhasDeParcela: readonly LinhaDeParcela[]): (LinhaParcelada & { cardId: string })[] {
   return linhasDeParcela.map((linha) => ({
     cardId: linha.card_id,
-    name: displayName({
-      customName: linha.custom_name,
-      movement: linha.movement,
-      counterpartyName: linha.counterparty_name,
-      originalDescription: linha.original_description,
-    }),
+    name: nomeDaLinha(linha),
     installmentNumber: linha.installment_number,
     installmentTotal: linha.installment_total,
     amountCents: linha.amount_cents,
     hidden: linha.hidden === 1,
+    key: linha.establishment_key ?? nomeDaLinha(linha),
+  }));
+}
+
+// O nome traz a marca da parcela ("LOJA 02/10") e muda entre as faturas: a chave é o estabelecimento, como na base.
+function mandadasDe(linhasDeMandada: readonly LinhaDeMandada[]): (ParcelaMandada & { cardId: string })[] {
+  return linhasDeMandada.map((linha) => ({
+    cardId: linha.card_id,
+    closesOn: linha.closes_on,
+    installmentNumber: linha.installment_number,
+    installmentTotal: linha.installment_total,
+    key: linha.establishment_key ?? nomeDaLinha(linha),
+    amountCents: linha.hidden === 1 ? 0 : Math.abs(linha.amount_cents),
   }));
 }
 
@@ -229,12 +258,14 @@ export async function lerCartoes(db: Db, householdId: string, hoje: string): Pro
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
     db.$client.prepare(sqlRecentes(escopo)).bind(householdId, ...escopo.params, householdId, hoje, hoje),
+    db.$client.prepare(sqlParcelasMandadas(escopo)).bind(...escopo.params),
   ]);
 
   const cartoes = linhas<LinhaDeCartao>(resultados[0]);
   const faturas = faturasDe(linhas<LinhaDeFatura>(resultados[1]));
   const totais = totaisDe(linhas<LinhaDeTotal>(resultados[2]));
   const parcelas = parcelasDe(linhas<LinhaDeParcela>(resultados[3]));
+  const mandadas = mandadasDe(linhas<LinhaDeMandada>(resultados[7]));
   const cicloDe = cicloDaData(
     calendarioDe(linhas<LinhaDeCiclo>(resultados[4])),
     linhas<{ cycle_start_day: number }>(resultados[5])[0]?.cycle_start_day ?? DIA_PADRAO_DO_LAR,
@@ -249,6 +280,7 @@ export async function lerCartoes(db: Db, householdId: string, hoje: string): Pro
       totais,
       parcelas.filter((parcela) => parcela.cardId === cartao.id),
       cicloDe,
+      mandadas.filter((parcela) => parcela.cardId === cartao.id),
     );
     const atual = faturaAtual(serie);
     abertasCents += serie.aberta?.totalCents ?? 0;
@@ -294,6 +326,7 @@ export async function lerCartao(
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
     db.$client.prepare(sqlAbertas(escopo)).bind(householdId, ...escopo.params, cardId),
+    db.$client.prepare(sqlParcelasMandadas(escopo)).bind(...escopo.params),
   ]);
 
   const cartoes = linhas<LinhaDeCartao>(resultados[0]);
@@ -308,6 +341,7 @@ export async function lerCartao(
       calendarioDe(linhas<LinhaDeCiclo>(resultados[4])),
       linhas<{ cycle_start_day: number }>(resultados[5])[0]?.cycle_start_day ?? DIA_PADRAO_DO_LAR,
     ),
+    mandadasDe(linhas<LinhaDeMandada>(resultados[7])),
   );
   const media = mediaDasSeis(serie);
   const itens = linhas<LinhaDeLancamento>(resultados[6]).map(lancamentoDe);

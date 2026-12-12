@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type CardBillContext,
   type ContaDaTransacao,
+  estimatedOpenBill,
   mapAccount,
   mapBill,
   mapCard,
@@ -477,6 +478,49 @@ describe("openBillFromCard", () => {
 
   it("sem data de fechamento não há aberta", () => {
     expect(openBillFromCard(cartao({ balanceDueDate: "2026-11-10T00:00:00.000Z" }))).toBeNull();
+  });
+});
+
+describe("estimatedOpenBill", () => {
+  const cartao: PluggyAccount = { id: CARTAO, type: "CREDIT", name: "[TEST] Cartão", balance: 10 };
+  const estimada = (closes_on: string, due_on: string | null, hoje: string) => {
+    const aberta = estimatedOpenBill(cartao, { closes_on, due_on }, hoje);
+    return aberta && [aberta.id, aberta.closes_on, aberta.due_on, aberta.status];
+  };
+
+  it("fecha no mês seguinte à última real, no mesmo dia, com o vencimento um mês depois", () => {
+    expect(estimada("2026-12-08", "2026-12-15", "2026-12-12")).toEqual([
+      `sint:${CARTAO}:2027-01-08`,
+      "2027-01-08",
+      "2027-01-15",
+      "aberta",
+    ]);
+  });
+
+  it("pula o fechamento que já passou sem a real chegar e leva o vencimento junto", () => {
+    expect(estimada("2026-11-09", "2026-11-16", "2026-12-12")?.slice(1, 3)).toEqual([
+      "2027-01-09",
+      "2027-01-16",
+    ]);
+  });
+
+  it("no dia do fechamento a aberta ainda é a que fecha hoje", () => {
+    expect(estimada("2026-12-08", "2026-12-15", "2027-01-08")?.[1]).toBe("2027-01-08");
+  });
+
+  it("real que fecha hoje: a aberta é a do mês seguinte", () => {
+    expect(estimada("2026-12-12", null, "2026-12-12")?.slice(1, 3)).toEqual(["2027-01-12", null]);
+  });
+
+  it("vencimento no mês seguinte ao fechamento, com mês curto, preso ao último dia", () => {
+    expect(estimada("2027-01-31", "2027-02-07", "2027-02-10")?.slice(1, 3)).toEqual([
+      "2027-02-28",
+      "2027-03-07",
+    ]);
+  });
+
+  it("sem fatura real não há aberta", () => {
+    expect(estimatedOpenBill(cartao, null, "2026-12-12")).toBeNull();
   });
 });
 

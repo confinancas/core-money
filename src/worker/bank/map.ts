@@ -1,5 +1,5 @@
 import { bankNameFromCode } from "../../shared/bank-codes";
-import { daysBetween } from "../../shared/cycle";
+import { addMonthsClamped, daysBetween } from "../../shared/cycle";
 import { establishmentKey } from "../../shared/establishment-key";
 import { toSaoPauloDate } from "../../shared/sao-paulo-date";
 
@@ -257,6 +257,29 @@ export function openBillFromCard(conta: PluggyAccount): BillRow | null {
     id: sintetica(conta.id, closesOn),
     closes_on: closesOn,
     due_on: vencimento ? dataDeCalendario(vencimento) : null,
+    amount_cents: toCents(conta.balance),
+    status: "aberta",
+    paid_on: null,
+  };
+}
+
+// Sem a data de fechamento do Pluggy (Inter, Mercado Pago e Nubank não mandam), a aberta sai da última fatura real: o
+// próximo fechamento no mesmo dia depois dela, a partir de hoje, e o vencimento com a mesma distância em meses. Sem ela, a
+// fatura do ciclo corrente ficava "futura" e o topo do cartão sem aberta. Sem fatura real, null.
+export function estimatedOpenBill(
+  conta: PluggyAccount,
+  ultimaReal: { closes_on: string; due_on: string | null } | null,
+  hoje: string,
+): BillRow | null {
+  if (!ultimaReal) return null;
+  const desde = hoje > ultimaReal.closes_on ? hoje : somaDias(ultimaReal.closes_on, 1);
+  const closesOn = proximoFechamento(desde, Number(ultimaReal.closes_on.slice(8, 10)));
+  const mesDe = (data: string) => Number(data.slice(0, 4)) * 12 + Number(data.slice(5, 7));
+  const meses = mesDe(closesOn) - mesDe(ultimaReal.closes_on);
+  return {
+    id: sintetica(conta.id, closesOn),
+    closes_on: closesOn,
+    due_on: ultimaReal.due_on ? addMonthsClamped(ultimaReal.due_on, meses) : null,
     amount_cents: toCents(conta.balance),
     status: "aberta",
     paid_on: null,

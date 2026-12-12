@@ -3,6 +3,7 @@
 // linhas e o total de cada fatura já somado no SQL.
 
 import {
+  chaveDaParcela,
   type FaturaProjetada,
   type ItemDeParcela,
   type LinhaParcelada,
@@ -58,14 +59,26 @@ export type SerieDoCartao = {
   futurasCents: number;
 };
 
-// Monta a série de um cartão. faturas são as do banco (qualquer ordem; as "futura" gravadas pelo banco não entram).
-// totaisPorFatura é o total já somado no SQL, sem itens ocultos. parcelasDaBase são as linhas parceladas da fatura
-// base (a aberta; sem aberta, a última fechada), e cicloDe diz o ciclo de uma data de fechamento.
+// Uma parcela que o banco já mandou numa fatura futura. key é a da LinhaParcelada (estabelecimento, ou nome).
+// amountCents é o valor que conta: o módulo da parcela, ou zero quando ela está oculta.
+export type ParcelaMandada = {
+  closesOn: string;
+  installmentNumber: number;
+  installmentTotal: number;
+  key: string;
+  amountCents: number;
+};
+
+// Monta a série de um cartão. faturas são as do banco (qualquer ordem; as "futura" gravadas pelo banco não viram
+// fatura: dão só o valor das parcelas que já mandaram). totaisPorFatura é o total já somado no SQL, sem itens ocultos.
+// parcelasDaBase são as linhas parceladas da fatura base (a aberta; sem aberta, a última fechada), mandadas as parcelas
+// das futuras do banco, e cicloDe diz o ciclo de uma data de fechamento.
 export function montarSerie(
   faturas: readonly FaturaDoBanco[],
   totaisPorFatura: ReadonlyMap<string, number>,
   parcelasDaBase: readonly LinhaParcelada[],
   cicloDe: (data: string) => string,
+  mandadas: readonly ParcelaMandada[] = [],
 ): SerieDoCartao {
   const doBanco: FaturaDaSerie[] = faturas
     .filter((fatura) => fatura.status !== "futura")
@@ -89,10 +102,13 @@ export function montarSerie(
   const ultimaFechadaOuPaga = fechadasOuPagas[fechadasOuPagas.length - 1] ?? null;
   const base = aberta ?? ultimaFechadaOuPaga;
 
+  // O banco põe o resto da divisão numa parcela (em geral a primeira), e a projeção repete o valor da base: onde o banco
+  // já mandou a parcela numa futura dele, vale o valor dele.
   const projetadas: FaturaProjetada[] = projectFutureBills(
     base ? { closesOn: base.closesOn, dueOn: base.dueOn } : null,
     parcelasDaBase,
     cicloDe,
+    porChave(mandadas),
   );
   const futuras: FaturaDaSerie[] = projetadas.map((futura) => ({
     billId: null,
@@ -112,6 +128,15 @@ export function montarSerie(
     fechadaAPagar: fechadas[fechadas.length - 1] ?? null,
     futurasCents: futuras.reduce((soma, futura) => soma + futura.totalCents, 0),
   };
+}
+
+function porChave(mandadas: readonly ParcelaMandada[]): Map<string, number[]> {
+  const grupos = new Map<string, number[]>();
+  for (const p of mandadas) {
+    const chave = chaveDaParcela(p.closesOn.slice(0, 7), p.installmentNumber, p.installmentTotal, p.key);
+    grupos.set(chave, [...(grupos.get(chave) ?? []), p.amountCents]);
+  }
+  return grupos;
 }
 
 const deFatura = (fatura: FaturaDaSerie): NonNullable<FaturaAtual> => ({

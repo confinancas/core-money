@@ -158,7 +158,8 @@ export function upsertCardsStmts(db: Db, bankItemId: string, cartoes: CardRow[])
 }
 
 // Grava as faturas reais e a aberta sintética de um cartão, na ordem que o banco exige.
-// Real: herda as transações das sintéticas a até 5 dias e a sintética some. Aberta antiga: vira fechada até a real chegar.
+// Real: herda as transações das sintéticas a até 5 dias e a sintética some. Aberta antiga, e futura que fecha antes da
+// aberta: vira fechada até a real chegar.
 // A aberta atual não é apagada nem herdada (o id dela é excluído das consultas).
 export function upsertBillsStmts(
   db: Db,
@@ -209,6 +210,14 @@ export function upsertBillsStmts(
       d1
         .prepare(SQL_UPSERT_FATURA)
         .bind(aberta.id, cartao.id, aberta.closes_on, aberta.due_on, aberta.amount_cents, "aberta", null),
+    );
+    // Sintética futura que fecha antes da aberta já fechou: fica fechada até a real chegar.
+    comandos.push(
+      d1
+        .prepare(
+          "UPDATE bills SET status = 'fechada' WHERE card_id = ? AND status = 'futura' AND closes_on < ?",
+        )
+        .bind(cartao.id, aberta.closes_on),
     );
   }
   return comandos;

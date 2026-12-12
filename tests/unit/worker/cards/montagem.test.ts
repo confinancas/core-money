@@ -39,6 +39,63 @@ describe("montarSerie", () => {
     expect(serie.futurasCents).toBe(0);
   });
 
+  it("parcela que o banco já mandou vale o valor dele; a projeção só completa as que faltam", () => {
+    const parcela = (name: string, installmentNumber: number, amountCents: number) => ({
+      name,
+      installmentNumber,
+      installmentTotal: 3,
+      amountCents,
+      hidden: false,
+      key: name,
+    });
+    const serie = montarSerie(
+      [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
+      // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio. O total
+      // da futura do banco (com uma compra à vista, 999,00) não entra: só a parcela que casou.
+      new Map([["banco-jan", 37_416 + 99_900]]),
+      [parcela("[TEST] Loja", 1, -37_418), parcela("[TEST] Outra", 1, -10_000)],
+      cicloDe,
+      [
+        {
+          closesOn: "2027-01-08",
+          installmentNumber: 2,
+          installmentTotal: 3,
+          key: "[TEST] Loja",
+          amountCents: 37_416,
+        },
+      ],
+    );
+    const futuras = serie.faturas.filter((f) => f.status === "futura");
+    expect(futuras.map((f) => f.totalCents)).toEqual([37_416 + 10_000, 37_418 + 10_000]);
+    expect(futuras[0]?.futureItems.map((item) => item.name)).toEqual(["[TEST] Loja", "[TEST] Outra"]);
+  });
+
+  it("duas compras na mesma loja com a mesma parcela: cada uma leva o valor mandado mais perto do dela", () => {
+    const parcela = (amountCents: number) => ({
+      name: "[TEST] Clínica",
+      installmentNumber: 9,
+      installmentTotal: 10,
+      amountCents,
+      hidden: false,
+      key: "[TEST] Clínica",
+    });
+    const mandada = (amountCents: number) => ({
+      closesOn: "2027-01-08",
+      installmentNumber: 10,
+      installmentTotal: 10,
+      key: "[TEST] Clínica",
+      amountCents,
+    });
+    const serie = montarSerie(
+      [fatura("aberta", "2026-12-08", "aberta")],
+      new Map(),
+      [parcela(-19_000), parcela(-17_500)],
+      cicloDe,
+      [mandada(17_501), mandada(19_002)],
+    );
+    expect(serie.futurasCents).toBe(19_002 + 17_501);
+  });
+
   it("a chave do ciclo vem da fatura; sem ela, do calendário (cicloDe)", () => {
     const serie = montarSerie(
       [fatura("a", "2026-10-03", "paga", { cycleKey: "2026-09" }), fatura("b", "2026-11-03", "aberta")],
