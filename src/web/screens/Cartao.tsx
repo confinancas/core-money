@@ -11,6 +11,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { GreenTop } from "../components/ui/green-top";
 import { Money } from "../components/ui/money";
 import { SkeletonCard } from "../components/ui/skeleton";
+import { AjudaDoLimite } from "./cartoes/AjudaDoLimite";
 import { FaturasDoCartao } from "./cartoes/FaturasDoCartao";
 import { LinhaDeCompra } from "./cartoes/LinhaDeCompra";
 import {
@@ -118,8 +119,9 @@ function Topo({ dados, hoje }: { dados: RespostaDeCartao; hoje: string }) {
             <p>
               Disponível <Money cents={card.availableCents ?? 0} className="font-bold" />
             </p>
-            <p>
+            <p className="flex items-center gap-1">
               Limite <Money cents={card.limitCents ?? 0} className="font-bold" />
+              <AjudaDoLimite />
             </p>
           </div>
         </div>
