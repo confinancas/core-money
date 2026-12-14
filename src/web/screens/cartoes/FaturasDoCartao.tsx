@@ -1,6 +1,7 @@
 import type { FaturaDaSerie } from "../../../shared/api/cards";
 import { mesDaFatura } from "../../../shared/cards/mes-da-fatura";
 import { formatDayMonth, monthNamePt, monthYearShortPt } from "../../../shared/format/dates";
+import { formatMoney } from "../../../shared/money";
 import { BillsChart } from "../../components/charts/BillsChart";
 import { IconeSeta } from "../../components/icons";
 import { Card } from "../../components/ui/card";
@@ -33,6 +34,7 @@ export function FaturasDoCartao({
     fatura.status === "aberta" ? "· aberta, até hoje" : fatura.status === "futura" ? "· futura" : "· fechada";
   const pilula = pilulaDoStatus(fatura, faturas[selecionada - 1]);
   const detalhe = detalheDaFatura(fatura);
+  const gasto = gastoDaFatura(fatura);
 
   return (
     <Card className="flex flex-col gap-4">
@@ -71,6 +73,7 @@ export function FaturasDoCartao({
           )}
         </div>
         {detalhe !== null && <p className="text-[13px] text-ink-2">{detalhe}</p>}
+        {gasto !== null && <p className="text-[13px] font-bold text-ink-2">{gasto}</p>}
       </div>
 
       <BillsChart series={faturas} selecionada={selecionada} onPick={aoSelecionar} />
@@ -104,8 +107,21 @@ function pilulaDoStatus(atual: FaturaDaSerie, anterior: FaturaDaSerie | undefine
   if (atual.status === "aberta") return { tipo: "contorno", texto: "parcial · aberta" };
   if (atual.status === "futura") return { tipo: "contorno", texto: "futura" };
   if (anterior === undefined) return { tipo: "clara", texto: "sem mês anterior" };
-  const variacao = pilulaDeVariacao(atual.totalCents, anterior.totalCents);
+  const variacao = pilulaDeVariacao(atual.spentCents, anterior.spentCents);
   return variacao === null ? { tipo: "nenhuma" } : { tipo: "variacao", ...variacao };
+}
+
+// Gasto real do ciclo, quando difere da fatura (pago antes do fechamento ou compras que o banco não detalhou), e o
+// que já foi pago antes do fechamento da aberta.
+function gastoDaFatura(fatura: FaturaDaSerie): string | null {
+  const antecipado =
+    fatura.advancedCents > 0
+      ? `R$ ${formatMoney(fatura.advancedCents, "none")} pagos antes do fechamento`
+      : null;
+  if (fatura.status === "aberta") return antecipado;
+  if (fatura.spentCents === fatura.totalCents) return null;
+  const gasto = `Gasto no ciclo: R$ ${formatMoney(fatura.spentCents, "none")}`;
+  return antecipado === null ? gasto : `${gasto} · ${antecipado}`;
 }
 
 // O texto da linha de detalhe, pelo status da fatura.

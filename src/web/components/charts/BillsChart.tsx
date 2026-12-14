@@ -6,7 +6,7 @@ import { formatMoney } from "../../../shared/money";
 import { type BarraDoGrafico, MonthBars, type VariantDaBarra } from "./MonthBars";
 import { scaleMax } from "./scale";
 
-// Gráfico das faturas do cartão (TASK-0402): cinco posições em volta da fatura selecionada. Fechadas em verde claro;
+// Gráfico das faturas do cartão (TASK-0402): o gasto de cada ciclo (com o que foi pago antes do fechamento), em cinco posições em volta da fatura selecionada. Fechadas em verde claro;
 // aberta e futuras em contorno tracejado. Escala: o maior valor visível com 15% de folga. Posição fora da série fica
 // vazia. Quem decide a fatura selecionada é a tela: aqui só se toca numa barra.
 
@@ -35,7 +35,7 @@ export function BillsChart({
 }) {
   const janela = billsWindow(series, selecionada);
   const visiveis = janela.filter((fatura): fatura is FaturaDaSerie => fatura !== null);
-  const maximo = scaleMax(visiveis.map((fatura) => fatura.totalCents));
+  const maximo = scaleMax(visiveis.map((fatura) => fatura.spentCents));
 
   const barras: BarraDoGrafico[] = janela.map((fatura, posicao) => {
     const deslocamento = POSICOES[posicao] ?? 0;
@@ -43,11 +43,11 @@ export function BillsChart({
     const nome =
       fatura === null
         ? ""
-        : `Fatura de ${monthNamePt(mesDaFatura(fatura))}, ${formatMoney(fatura.totalCents, "none")}`;
+        : `Fatura de ${monthNamePt(mesDaFatura(fatura))}, gasto de ${formatMoney(fatura.spentCents, "none")}`;
     return {
       key: `${indice}`,
       label: rotuloDe(fatura),
-      valueCents: fatura?.totalCents ?? 0,
+      valueCents: fatura?.spentCents ?? 0,
       variant: variantDe(fatura),
       selected: deslocamento === 0,
       ariaLabel: nome,

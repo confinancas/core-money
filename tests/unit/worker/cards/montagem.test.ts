@@ -8,7 +8,11 @@ import {
   rotuloDoCartao,
   selo,
   totalDaNovaAberta,
+  valoresDaFatura,
 } from "../../../../src/worker/cards/montagem";
+
+// Valores de uma fatura sem antecipação: o gasto é o próprio total.
+const v = (totalCents: number) => ({ totalCents, spentCents: totalCents, advancedCents: 0 });
 
 const cicloDe = (data: string): string => data.slice(0, 7);
 
@@ -31,7 +35,7 @@ describe("montarSerie", () => {
   it("ignora as faturas futuras gravadas pelo banco: a projeção é a fonte das futuras", () => {
     const serie = montarSerie(
       [fatura("aberta", "2026-11-03", "aberta"), fatura("banco-futura", "2026-12-03", "futura")],
-      new Map([["banco-futura", 99_900]]),
+      new Map([["banco-futura", v(99_900)]]),
       [],
       cicloDe,
     );
@@ -52,7 +56,7 @@ describe("montarSerie", () => {
       [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
       // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio. O total
       // da futura do banco (com uma compra à vista, 999,00) não entra: só a parcela que casou.
-      new Map([["banco-jan", 37_416 + 99_900]]),
+      new Map([["banco-jan", v(37_416 + 99_900)]]),
       [parcela("[TEST] Loja", 1, -37_418), parcela("[TEST] Outra", 1, -10_000)],
       cicloDe,
       [
@@ -143,8 +147,8 @@ describe("selo e fatura do topo", () => {
         fatura("a", "2026-11-06", "aberta", { dueOn: "2026-12-14" }),
       ],
       new Map([
-        ["f", 198_000],
-        ["a", 41_000],
+        ["f", v(198_000)],
+        ["a", v(41_000)],
       ]),
       [],
       cicloDe,
@@ -189,7 +193,7 @@ describe("mediaDasSeis", () => {
         cycleKey: `2026-${String(mes).padStart(2, "0")}`,
       }),
     );
-    const totais = new Map(faturas.map((f, i) => [f.id, (i + 1) * 100_000]));
+    const totais = new Map(faturas.map((f, i) => [f.id, v((i + 1) * 100_000)]));
     const serie = montarSerie(faturas, totais, [], cicloDe);
     // Meses 2 a 7: (2+3+4+5+6+7) × 100.000 / 6 = 450.000.
     expect(mediaDasSeis(serie)).toEqual({ avgCents: 450_000, meses: 6 });
@@ -199,8 +203,8 @@ describe("mediaDasSeis", () => {
     const serie = montarSerie(
       [fatura("p", "2026-10-03", "paga"), fatura("a", "2026-11-03", "aberta")],
       new Map([
-        ["p", 100_001],
-        ["a", 900_000],
+        ["p", v(100_001)],
+        ["a", v(900_000)],
       ]),
       [],
       cicloDe,
@@ -251,5 +255,71 @@ describe("rotuloDoCartao", () => {
   it("só o banco, e com o final quando o banco se repete no lar", () => {
     expect(rotuloDoCartao("Nubank", "4417", false)).toBe("Nubank");
     expect(rotuloDoCartao("Nubank", "4417", true)).toBe("Nubank · final 4417");
+  });
+});
+
+describe("valoresDaFatura", () => {
+  const partes = {
+    id: "b1",
+    status: "paga",
+    bancoCents: 300_953 as number | null,
+    itensCents: 280_738,
+    ocultasCents: 0,
+    pagosCents: 0,
+    saldoAnteriorCents: null as number | null,
+  };
+
+  it("paga real: a fatura é o total do banco, e o gasto volta o que foi pago antes do fechamento", () => {
+    // Fatura anterior de 1.000,00 paga no ciclo, mais 2.000,00 antecipados; o banco fecha em 500,00.
+    expect(
+      valoresDaFatura({
+        ...partes,
+        bancoCents: 50_000,
+        itensCents: 250_000,
+        pagosCents: 300_000,
+        saldoAnteriorCents: 100_000,
+      }),
+    ).toEqual({ totalCents: 50_000, spentCents: 250_000, advancedCents: 200_000 });
+  });
+
+  it("parcelas que o banco não mandou entram no gasto pelo total do banco", () => {
+    expect(valoresDaFatura({ ...partes, pagosCents: 678_293, saldoAnteriorCents: 678_293 })).toEqual({
+      totalCents: 300_953,
+      spentCents: 300_953,
+      advancedCents: 0,
+    });
+  });
+
+  it("sem fatura anterior, o gasto é o total do banco menos as ocultas, nunca abaixo das compras", () => {
+    expect(valoresDaFatura({ ...partes, ocultasCents: 10_000 })).toEqual({
+      totalCents: 300_953,
+      spentCents: 290_953,
+      advancedCents: 0,
+    });
+    expect(valoresDaFatura({ ...partes, bancoCents: 3_500 })).toEqual({
+      totalCents: 3_500,
+      spentCents: 280_738,
+      advancedCents: 0,
+    });
+  });
+
+  it("aberta: fatura e gasto são as compras, com o antecipado além do saldo anterior", () => {
+    expect(
+      valoresDaFatura({
+        ...partes,
+        status: "aberta",
+        bancoCents: 999_999,
+        pagosCents: 150_000,
+        saldoAnteriorCents: 100_000,
+      }),
+    ).toEqual({ totalCents: 280_738, spentCents: 280_738, advancedCents: 50_000 });
+  });
+
+  it("sintética ou sem total do banco: as compras, sem antecipado", () => {
+    const esperado = { totalCents: 280_738, spentCents: 280_738, advancedCents: 0 };
+    expect(valoresDaFatura({ ...partes, id: "sint:c:2026-09-03", status: "fechada" })).toEqual(esperado);
+    expect(valoresDaFatura({ ...partes, bancoCents: null, pagosCents: 9, saldoAnteriorCents: 1 })).toEqual(
+      esperado,
+    );
   });
 });
