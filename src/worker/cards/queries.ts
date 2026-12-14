@@ -51,11 +51,20 @@ const sqlFaturas = (
     b.status AS status, b.paid_on AS paid_on, b.cycle_key AS cycle_key
   FROM bills AS b WHERE b.card_id IN ${escopo.sql} ORDER BY b.card_id, b.closes_on`;
 
-// Total de cada fatura: as saídas que contam, com o sinal invertido (a compra é negativa; o estorno abate).
-const sqlTotais = (escopo: Escopo) => `SELECT t.bill_id AS bill_id, -SUM(t.amount_cents) AS total_cents
-  FROM transactions AS t
-  WHERE t.card_id IN ${escopo.sql} AND t.bill_id IS NOT NULL AND ${COUNTS_SQL} AND t.movement IN ('compra', 'estorno')
-  GROUP BY t.bill_id`;
+// Total de cada fatura: as saídas que contam, com o sinal invertido (a compra é negativa; o estorno abate). Na fechada
+// ou paga real, vale o total do banco menos as ocultas quando passa da soma: o Pluggy não manda as parcelas de compras
+// anteriores à janela de 12 meses. Total do banco menor que a soma (antecipação, crédito) fica com a soma.
+const sqlTotais = (escopo: Escopo) => `SELECT b.id AS bill_id,
+    CASE WHEN b.status IN ('fechada', 'paga') AND substr(b.id, 1, 5) <> 'sint:' AND b.amount_cents IS NOT NULL
+      THEN MAX(COALESCE(s.itens, 0), b.amount_cents - COALESCE(s.ocultas, 0)) ELSE COALESCE(s.itens, 0) END AS total_cents
+  FROM bills AS b LEFT JOIN (
+    SELECT t.bill_id AS bill_id, -SUM(CASE WHEN t.hidden = 0 THEN t.amount_cents ELSE 0 END) AS itens,
+      -SUM(CASE WHEN t.hidden = 0 THEN 0 ELSE t.amount_cents END) AS ocultas
+    FROM transactions AS t
+    WHERE t.card_id IN ${escopo.sql} AND t.bill_id IS NOT NULL AND t.removed_at IS NULL AND t.movement IN ('compra', 'estorno')
+    GROUP BY t.bill_id
+  ) AS s ON s.bill_id = b.id
+  WHERE b.card_id IN ${escopo.sql}`;
 
 // Parcelas da fatura-base: a aberta, ou a última fechada quando não há aberta. Só compras parceladas que contam.
 export const sqlParcelasDaBase = (
@@ -253,7 +262,7 @@ export async function lerCartoes(db: Db, householdId: string, hoje: string): Pro
   const resultados = await db.$client.batch([
     db.$client.prepare(SQL_CARTOES).bind(householdId),
     db.$client.prepare(sqlFaturas(escopo)).bind(...escopo.params),
-    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params),
+    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params),
     db.$client.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
@@ -321,7 +330,7 @@ export async function lerCartao(
   const resultados = await db.$client.batch([
     db.$client.prepare(SQL_CARTOES).bind(householdId),
     db.$client.prepare(sqlFaturas(escopo)).bind(...escopo.params),
-    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params),
+    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params),
     db.$client.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
