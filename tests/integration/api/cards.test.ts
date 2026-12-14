@@ -62,12 +62,14 @@ async function inserirFatura(
     status: string;
     pago?: string | null;
     ciclo?: string | null;
+    // Total que o banco informa para a fatura (amount_cents).
+    banco?: number;
   },
 ): Promise<void> {
   await env.DB.prepare(
-    "INSERT INTO bills (id, card_id, closes_on, due_on, amount_cents, status, paid_on, cycle_key) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
+    "INSERT INTO bills (id, card_id, closes_on, due_on, amount_cents, status, paid_on, cycle_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(f.id, cartaoId, f.fecha, f.vence, f.status, f.pago ?? null, f.ciclo ?? null)
+    .bind(f.id, cartaoId, f.fecha, f.vence, f.banco ?? null, f.status, f.pago ?? null, f.ciclo ?? null)
     .run();
 }
 
@@ -677,6 +679,42 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     expect(detalhe.avg6Cents).toBe(Math.round(100_001 / 3 + 100_002 / 3));
     expect(detalhe.open).toBeNull();
     expect(detalhe.card.bestDayOn).toBeNull();
+  });
+
+  it("fechada ou paga real: o total do banco menos as ocultas quando passa da soma das compras", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    const fatura = (id: string, fecha: string, status: string, banco?: number) =>
+      inserirFatura(cartao, {
+        id,
+        fecha,
+        vence: `${fecha.slice(0, 8)}10`,
+        status,
+        ciclo: fecha.slice(0, 7),
+        banco,
+      });
+    await fatura("t-sem-itens", "2026-06-03", "paga", 50_000);
+    await fatura("t-faltam", "2026-07-03", "paga", 300_000);
+    await fatura("t-menor", "2026-08-03", "paga", 3_500);
+    await fatura("sint:t:2026-09-03", "2026-09-03", "fechada", 70_000);
+    await fatura("t-aberta", "2026-10-03", "aberta", 999_999);
+    const compra = (id: string, faturaId: string, data: string, valorCentavos: number, oculto = false) =>
+      inserirCompra({ id, cartaoId: cartao, faturaId, data, valorCentavos, oculto });
+    await compra("f-1", "t-faltam", "2026-06-20", -250_000);
+    await compra("f-2", "t-faltam", "2026-06-21", -10_000, true);
+    await compra("f-3", "t-faltam", "2026-06-22", 5_000);
+    await compra("m-1", "t-menor", "2026-07-20", -80_000);
+    await compra("a-1", "t-aberta", "2026-09-20", -5_000);
+
+    const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
+    expect(detalhe.bills.map((b) => [b.billId, b.totalCents])).toEqual([
+      ["t-sem-itens", 50_000],
+      ["t-faltam", 290_000],
+      ["t-menor", 80_000],
+      ["sint:t:2026-09-03", 0],
+      ["t-aberta", 5_000],
+    ]);
   });
 
   it("melhor dia: sem o best_day do banco, o dia seguinte ao fechamento da aberta", async () => {
