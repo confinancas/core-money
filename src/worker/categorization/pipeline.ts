@@ -212,7 +212,8 @@ export async function processNewTransactions(
     if (regra.setMovement === PAGAMENTO_DE_FATURA) viraramPagamento.add(casamento.transaction_id);
   }
 
-  // IOF da compra (TASK-0216): depois das regras, no mesmo lote, para valer a categoria que uma regra deu à compra.
+  // IOF da compra (TASK-0216): depois das regras, no mesmo lote, para valer a categoria que uma regra deu à compra. O
+  // pipeline não sabe o que o UPDATE casou: o IOF ligado segue em pending e na fila, que o ignora (category_id) e o limpa.
   const iofs = linhas
     .filter((linha) => linha.card_id !== null && /^IOF\s/i.test(linha.description))
     .map((l) => l.id);

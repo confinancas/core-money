@@ -413,6 +413,32 @@ describe("IOF da compra (TASK-0216)", () => {
     expect((await lerTransacao(semCategoria ?? "")).category_id).toBeNull();
   });
 
+  it("IOF com nome não casa pelo valor, e o IOF que o casal categorizou não muda", async () => {
+    const lar = await criarLar();
+    await compraNoCartao(lar, {
+      descricao: "[TEST] OUTRA LOJA",
+      amountCents: -10000,
+      categoryId: categoriaDoLar(lar, "lazer"),
+    });
+    const escolhido = await inserirTransacao(lar, {
+      na: "cartao",
+      movement: "compra",
+      amountCents: -350,
+      descricao: "IOF de compra internacional",
+      localDate: "2026-11-23",
+      categoryId: categoriaDoLar(lar, "outros"),
+      categorizedBy: lar.memberId,
+    });
+
+    const [comNome] = await importar(lar, [iof(lar, "IOF de volta de [TEST] Sem compra", 350, "2026-11-23")]);
+    await processNewTransactions(createDb(env.DB, newMeter()), lar.householdId, [escolhido], AGORA);
+
+    expect((await lerTransacao(comNome ?? "")).category_id).toBeNull();
+    const doCasal = await lerTransacao(escolhido);
+    expect(doCasal.category_id).toBe(categoriaDoLar(lar, "outros"));
+    expect(doCasal.categorized_by).toBe(lar.memberId);
+  });
+
   it("o tipo que o casal escolheu na compra vai como 'regra'; IOF da conta corrente não é tocado", async () => {
     const lar = await criarLar();
     await compraNoCartao(lar, {
@@ -551,28 +577,31 @@ describe("custo do pipeline e da gravação", () => {
     await inserirAlvos(lar, "a1-c", 50, "compra", "PAG*JOSEDASILVA", null, null);
     await inserirAlvos(lar, "a1-p", 50, "pix", "[TEST] Pix", "[TEST] Maria", "***.456.789-**");
     await inserirOutrasLinhas(lar, "o1-", 100);
+    await inserirIofs(lar, "a1-i");
     const pequeno = newMeter();
     await processNewTransactions(
       createDb(env.DB, pequeno),
       lar.householdId,
-      await idsComPrefixos(["a1-c", "a1-p"]),
+      await idsComPrefixos(["a1-c", "a1-p", "a1-i"]),
       AGORA,
     );
 
     await inserirOutrasLinhas(lar, "o2-", 4800);
     await inserirAlvos(lar, "a2-c", 50, "compra", "PAG*JOSEDASILVA", null, null);
     await inserirAlvos(lar, "a2-p", 50, "pix", "[TEST] Pix", "[TEST] Maria", "***.456.789-**");
+    await inserirIofs(lar, "a2-i");
     const grande = newMeter();
     await processNewTransactions(
       createDb(env.DB, grande),
       lar.householdId,
-      await idsComPrefixos(["a2-c", "a2-p"]),
+      await idsComPrefixos(["a2-c", "a2-p", "a2-i"]),
       AGORA,
     );
 
     // TASK-0802: a herança do tipo (apply.ts) lê a categoria da compra com regra: cerca de 3 linhas a mais por
     // transação (medido: 900 → 1.200 para 100). O que o teste prova é a estabilidade entre lares, abaixo.
-    expect(pequeno.rowsRead).toBeLessThanOrEqual(12 * 100);
+    // TASK-0216: cada IOF lê a janela do cartão (medido: 1.229 com os 2 IOFs), até 20 linhas cada.
+    expect(pequeno.rowsRead).toBeLessThanOrEqual(12 * 100 + 20 * 2);
     expect(grande.rowsRead).toBeGreaterThanOrEqual(pequeno.rowsRead * 0.95);
     expect(grande.rowsRead).toBeLessThanOrEqual(pequeno.rowsRead * 1.05);
   });
@@ -587,6 +616,26 @@ async function idsComPrefixos(prefixos: string[]): Promise<string[]> {
     ids.push(...r.results.map((l) => l.id));
   }
   return ids;
+}
+
+// Dois IOFs de cartão (TASK-0216) longe das outras linhas: a ligação lê só a janela do cartão, não o lar.
+async function inserirIofs(lar: Lar, prefixo: string): Promise<void> {
+  await inserirTransacao(lar, {
+    id: `${prefixo}1`,
+    na: "cartao",
+    movement: "compra",
+    amountCents: -75,
+    descricao: "IOF de compra internacional",
+    localDate: "2026-12-20",
+  });
+  await inserirTransacao(lar, {
+    id: `${prefixo}2`,
+    na: "cartao",
+    movement: "estorno",
+    amountCents: 75,
+    descricao: "IOF de volta de [TEST] Nuvem",
+    localDate: "2026-12-19",
+  });
 }
 
 async function inserirAlvos(
