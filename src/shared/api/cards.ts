@@ -74,7 +74,11 @@ const FaturaDaSerieSchema = z.object({
   dueOn: Data.nullable(),
   status: z.enum(["aberta", "fechada", "paga", "futura"]),
   paidOn: Data.nullable(),
+  // totalCents é a fatura (na fechada ou paga, o total do banco); spentCents, o gasto do ciclo, com o que foi pago antes
+  // do fechamento (advancedCents).
   totalCents: Centavos,
+  spentCents: Centavos,
+  advancedCents: Centavos,
   futureItems: z.array(ItemDeParcelaSchema),
 });
 

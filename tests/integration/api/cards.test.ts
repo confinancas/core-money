@@ -681,7 +681,7 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     expect(detalhe.card.bestDayOn).toBeNull();
   });
 
-  it("fechada ou paga real: o total do banco menos as ocultas quando passa da soma das compras", async () => {
+  it("fechada ou paga real: a fatura é o total do banco, e o gasto do ciclo volta o que foi pago antes do fechamento", async () => {
     const lar = await criarLar();
     await inserirCiclos(lar);
     const cartao = lar.cardId;
@@ -694,26 +694,116 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
         ciclo: fecha.slice(0, 7),
         banco,
       });
-    await fatura("t-sem-itens", "2026-06-03", "paga", 50_000);
-    await fatura("t-faltam", "2026-07-03", "paga", 300_000);
-    await fatura("t-menor", "2026-08-03", "paga", 3_500);
-    await fatura("sint:t:2026-09-03", "2026-09-03", "fechada", 70_000);
-    await fatura("t-aberta", "2026-10-03", "aberta", 999_999);
-    const compra = (id: string, faturaId: string, data: string, valorCentavos: number, oculto = false) =>
-      inserirCompra({ id, cartaoId: cartao, faturaId, data, valorCentavos, oculto });
-    await compra("f-1", "t-faltam", "2026-06-20", -250_000);
-    await compra("f-2", "t-faltam", "2026-06-21", -10_000, true);
-    await compra("f-3", "t-faltam", "2026-06-22", 5_000);
-    await compra("m-1", "t-menor", "2026-07-20", -80_000);
-    await compra("a-1", "t-aberta", "2026-09-20", -5_000);
+    await fatura("t-sem-itens", "2026-05-03", "paga", 50_000);
+    await fatura("t-faltam", "2026-06-03", "paga", 300_000);
+    await fatura("t-antecipada", "2026-07-03", "paga", 3_500);
+    await fatura("sint:t:2026-08-03", "2026-08-03", "fechada", 70_000);
+    await fatura("t-aberta", "2026-09-03", "aberta", 999_999);
+    const compra = (
+      id: string,
+      faturaId: string,
+      data: string,
+      valorCentavos: number,
+      extra: Partial<Compra> = {},
+    ) => inserirCompra({ id, cartaoId: cartao, faturaId, data, valorCentavos, ...extra });
+    // Junho: compras visíveis 245.000 (uma oculta de 10.000); o banco cobra 300.000 (parcelas que não vieram).
+    await compra("f-1", "t-faltam", "2026-05-20", -250_000);
+    await compra("f-2", "t-faltam", "2026-05-21", -10_000, { oculto: true });
+    await compra("f-3", "t-faltam", "2026-05-22", 5_000, { movimento: "estorno" });
+    await compra("f-pg", "t-faltam", "2026-05-10", 50_000, { movimento: "pagamento_fatura" });
+    // Julho: paga junho (300.000) e antecipa 76.500 antes do fechamento; o banco fecha em 3.500.
+    await compra("m-1", "t-antecipada", "2026-06-20", -80_000);
+    await compra("m-pg", "t-faltam", "2026-06-10", 376_500, { movimento: "pagamento_fatura" });
+    // Pagamento depois do fechamento de julho é do ciclo de agosto em diante: a aberta o vê como antecipado.
+    await compra("a-pg", "t-antecipada", "2026-08-20", 1_000, { movimento: "pagamento_fatura" });
+    await compra("a-1", "t-aberta", "2026-08-20", -5_000);
 
     const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
-    expect(detalhe.bills.map((b) => [b.billId, b.totalCents])).toEqual([
-      ["t-sem-itens", 50_000],
-      ["t-faltam", 290_000],
-      ["t-menor", 80_000],
-      ["sint:t:2026-09-03", 0],
-      ["t-aberta", 5_000],
+    expect(detalhe.bills.map((b) => [b.billId, b.totalCents, b.spentCents, b.advancedCents])).toEqual([
+      ["t-sem-itens", 50_000, 50_000, 0],
+      // 300.000 − 50.000 (saldo anterior) + 50.000 (pago no ciclo) − 10.000 (oculta).
+      ["t-faltam", 300_000, 290_000, 0],
+      // 3.500 − 300.000 + 376.500 = 80.000; antecipado 376.500 − 300.000.
+      ["t-antecipada", 3_500, 80_000, 76_500],
+      ["sint:t:2026-08-03", 0, 0, 0],
+      // A anterior da aberta é sintética: sem saldo anterior, sem antecipado.
+      ["t-aberta", 5_000, 5_000, 0],
+    ]);
+    expect(detalhe.avgMonths).toBe(4);
+    expect(detalhe.avg6Cents).toBe(Math.round((50_000 + 290_000 + 80_000 + 0) / 4));
+  });
+
+  it("no dia do fechamento, o pagamento do valor exato da fatura é dela e conta no ciclo seguinte", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    const fatura = (id: string, fecha: string, banco: number) =>
+      inserirFatura(cartao, { id, fecha, vence: `${fecha.slice(0, 8)}17`, status: "paga", banco });
+    await fatura("n1", "2026-02-10", 112_888);
+    await fatura("n2", "2026-03-10", 108_291);
+    await fatura("n3", "2026-04-10", 109_845);
+    const credito = (id: string, data: string, valorCentavos: number) =>
+      inserirCompra({
+        id,
+        cartaoId: cartao,
+        faturaId: null,
+        data,
+        valorCentavos,
+        movimento: "pagamento_fatura",
+      });
+    await credito("pg1", "2026-02-13", 112_888);
+    // Pago no próprio dia em que a fatura de março fechou: é dela, e entra no ciclo de abril.
+    await credito("pg2", "2026-03-10", 108_291);
+    // Crédito no dia do fechamento de abril com outro valor: antecipação de abril.
+    await credito("ant", "2026-04-10", 5_000);
+    // Cashback não é pagamento: não vira antecipado.
+    await inserirCompra({
+      id: "cb",
+      cartaoId: cartao,
+      faturaId: null,
+      data: "2026-04-01",
+      valorCentavos: 3_000,
+      movimento: "outro",
+    });
+    const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
+    expect(detalhe.bills.map((b) => [b.billId, b.spentCents, b.advancedCents])).toEqual([
+      ["n1", 112_888, 0],
+      ["n2", 108_291, 0],
+      ["n3", 109_845 - 108_291 + 108_291 + 5_000, 5_000],
+    ]);
+  });
+
+  it("aberta: o que se pagou desde o fechamento além da fatura anterior aparece como antecipado", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    await inserirFatura(cartao, {
+      id: "p",
+      fecha: "2026-10-03",
+      vence: "2026-10-10",
+      status: "paga",
+      banco: 100_000,
+    });
+    await inserirFatura(cartao, { id: "a", fecha: "2026-11-03", vence: "2026-11-10", status: "aberta" });
+    await inserirCompra({
+      id: "c",
+      cartaoId: cartao,
+      faturaId: "a",
+      data: "2026-10-20",
+      valorCentavos: -250_000,
+    });
+    await inserirCompra({
+      id: "pg",
+      cartaoId: cartao,
+      faturaId: "p",
+      data: "2026-10-10",
+      valorCentavos: 160_000,
+      movimento: "pagamento_fatura",
+    });
+    const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
+    expect(detalhe.bills.map((b) => [b.billId, b.totalCents, b.advancedCents])).toEqual([
+      ["p", 100_000, 0],
+      ["a", 250_000, 60_000],
     ]);
   });
 

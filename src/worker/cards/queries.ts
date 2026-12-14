@@ -17,6 +17,8 @@ import {
   rotuloDoCartao,
   selo,
   totalDaNovaAberta,
+  type ValoresDaFatura,
+  valoresDaFatura,
 } from "./montagem";
 
 // Cartões (TASK-0402): as duas rotas leem tudo num único db.batch(). Toda consulta passa pelo escopo de cartões do
@@ -51,19 +53,31 @@ const sqlFaturas = (
     b.status AS status, b.paid_on AS paid_on, b.cycle_key AS cycle_key
   FROM bills AS b WHERE b.card_id IN ${escopo.sql} ORDER BY b.card_id, b.closes_on`;
 
-// Total de cada fatura: as saídas que contam, com o sinal invertido (a compra é negativa; o estorno abate). Na fechada
-// ou paga real, vale o total do banco menos as ocultas quando passa da soma: o Pluggy não manda as parcelas de compras
-// anteriores à janela de 12 meses. Total do banco menor que a soma (antecipação, crédito) fica com a soma.
-const sqlTotais = (escopo: Escopo) => `SELECT b.id AS bill_id,
-    CASE WHEN b.status IN ('fechada', 'paga') AND substr(b.id, 1, 5) <> 'sint:' AND b.amount_cents IS NOT NULL
-      THEN MAX(COALESCE(s.itens, 0), b.amount_cents - COALESCE(s.ocultas, 0)) ELSE COALESCE(s.itens, 0) END AS total_cents
-  FROM bills AS b LEFT JOIN (
+// Partes de cada fatura para valoresDaFatura (montagem.ts): compras visíveis e ocultas (o estorno abate), o total do
+// banco da fatura anterior real (futura fora) e os pagamentos no cartão (cashback fora) entre os dois fechamentos, pela data:
+// cada banco pendura o pagamento numa fatura diferente. No dia do fechamento, o crédito do valor exato da fatura é o
+// pagamento dela, feito depois de fechar (vai para o ciclo seguinte); outro crédito nesse dia é antecipação.
+const sqlTotais = (escopo: Escopo) => `SELECT b.id AS bill_id, b.status AS status, b.amount_cents AS banco,
+    COALESCE(s.itens, 0) AS itens, COALESCE(s.ocultas, 0) AS ocultas, f.ant_valor AS saldo_anterior,
+    (SELECT COALESCE(SUM(p.amount_cents), 0) FROM transactions AS p
+      WHERE p.card_id = b.card_id AND p.removed_at IS NULL AND p.movement IN ('pagamento_fatura', 'pix_recebido')
+        AND p.amount_cents > 0 AND ((p.local_date > f.ant_fecha AND p.local_date < b.closes_on)
+          OR (p.local_date = b.closes_on AND p.amount_cents IS NOT b.amount_cents)
+          OR (p.local_date = f.ant_fecha AND p.amount_cents = f.ant_valor))) AS pagos
+  FROM bills AS b
+  LEFT JOIN (
     SELECT t.bill_id AS bill_id, -SUM(CASE WHEN t.hidden = 0 THEN t.amount_cents ELSE 0 END) AS itens,
       -SUM(CASE WHEN t.hidden = 0 THEN 0 ELSE t.amount_cents END) AS ocultas
     FROM transactions AS t
     WHERE t.card_id IN ${escopo.sql} AND t.bill_id IS NOT NULL AND t.removed_at IS NULL AND t.movement IN ('compra', 'estorno')
     GROUP BY t.bill_id
   ) AS s ON s.bill_id = b.id
+  LEFT JOIN (
+    SELECT a.id AS id, LAG(a.closes_on) OVER w AS ant_fecha,
+      LAG(CASE WHEN substr(a.id, 1, 5) <> 'sint:' THEN a.amount_cents END) OVER w AS ant_valor
+    FROM bills AS a WHERE a.card_id IN ${escopo.sql} AND a.status <> 'futura'
+    WINDOW w AS (PARTITION BY a.card_id ORDER BY a.closes_on)
+  ) AS f ON f.id = b.id
   WHERE b.card_id IN ${escopo.sql}`;
 
 // Parcelas da fatura-base: a aberta, ou a última fechada quando não há aberta. Só compras parceladas que contam.
@@ -164,7 +178,15 @@ type LinhaDeParcela = {
   establishment_key: string | null;
 };
 type LinhaDeMandada = Omit<LinhaDeParcela, "id"> & { closes_on: string };
-type LinhaDeTotal = { bill_id: string; total_cents: number };
+type LinhaDeTotal = {
+  bill_id: string;
+  status: string;
+  banco: number | null;
+  itens: number;
+  ocultas: number;
+  saldo_anterior: number | null;
+  pagos: number;
+};
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
 
 function linhas<T>(resultado: D1Result<unknown> | undefined): T[] {
@@ -246,8 +268,21 @@ function mandadasDe(linhasDeMandada: readonly LinhaDeMandada[]): (ParcelaMandada
   }));
 }
 
-function totaisDe(linhasDeTotal: readonly LinhaDeTotal[]): Map<string, number> {
-  return new Map(linhasDeTotal.map((linha) => [linha.bill_id, linha.total_cents]));
+function totaisDe(linhasDeTotal: readonly LinhaDeTotal[]): Map<string, ValoresDaFatura> {
+  return new Map(
+    linhasDeTotal.map((linha) => [
+      linha.bill_id,
+      valoresDaFatura({
+        id: linha.bill_id,
+        status: linha.status,
+        bancoCents: linha.banco,
+        itensCents: linha.itens,
+        ocultasCents: linha.ocultas,
+        pagosCents: linha.pagos,
+        saldoAnteriorCents: linha.saldo_anterior,
+      }),
+    ]),
+  );
 }
 
 function calendarioDe(linhasDeCiclo: readonly LinhaDeCiclo[]): Ciclo[] {
@@ -262,7 +297,7 @@ export async function lerCartoes(db: Db, householdId: string, hoje: string): Pro
   const resultados = await db.$client.batch([
     db.$client.prepare(SQL_CARTOES).bind(householdId),
     db.$client.prepare(sqlFaturas(escopo)).bind(...escopo.params),
-    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params),
+    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params, ...escopo.params),
     db.$client.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
@@ -330,7 +365,7 @@ export async function lerCartao(
   const resultados = await db.$client.batch([
     db.$client.prepare(SQL_CARTOES).bind(householdId),
     db.$client.prepare(sqlFaturas(escopo)).bind(...escopo.params),
-    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params),
+    db.$client.prepare(sqlTotais(escopo)).bind(...escopo.params, ...escopo.params, ...escopo.params),
     db.$client.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
     db.$client.prepare(SQL_CALENDARIO).bind(householdId),
     db.$client.prepare(SQL_DIA_DO_LAR).bind(householdId),
@@ -388,6 +423,8 @@ export async function lerCartao(
       status: fatura.status,
       paidOn: fatura.paidOn,
       totalCents: fatura.totalCents,
+      spentCents: fatura.spentCents,
+      advancedCents: fatura.advancedCents,
       futureItems: fatura.futureItems,
     })),
     openItems: itens.map((lancamento) => paraCompra(lancamento)),

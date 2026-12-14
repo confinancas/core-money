@@ -38,6 +38,9 @@ export type FaturaDaSerie = {
   status: "aberta" | "fechada" | "paga" | "futura";
   paidOn: string | null;
   totalCents: number;
+  // Gasto do ciclo (com o que foi pago antes do fechamento) e o que foi pago antes do fechamento.
+  spentCents: number;
+  advancedCents: number;
   futureItems: ItemDeParcela[];
 };
 
@@ -69,13 +72,49 @@ export type ParcelaMandada = {
   amountCents: number;
 };
 
+export type ValoresDaFatura = { totalCents: number; spentCents: number; advancedCents: number };
+
+// Partes de uma fatura lidas no SQL: total do banco (amount_cents), compras visíveis e ocultas (compra menos estorno),
+// créditos no cartão entre o fechamento anterior e o dela (pagamentos), e o total do banco da fatura anterior real.
+export type PartesDaFatura = {
+  id: string;
+  status: string;
+  bancoCents: number | null;
+  itensCents: number;
+  ocultasCents: number;
+  pagosCents: number;
+  saldoAnteriorCents: number | null;
+};
+
+// A fatura fechada ou paga real mostra o total do banco. O gasto do ciclo é a fatura menos o saldo anterior mais os
+// pagamentos do ciclo (o que foi pago antes do fechamento volta ao gasto), sem as ocultas, e nunca abaixo das compras
+// visíveis: o Pluggy não manda as parcelas de compras anteriores à janela de 12 meses, e a borda da janela pode não ter
+// o pagamento anterior. Antecipado é o que se pagou no ciclo além do saldo anterior. Aberta, futura e sintética ficam
+// com as compras.
+export function valoresDaFatura(p: PartesDaFatura): ValoresDaFatura {
+  const real = !p.id.startsWith("sint:");
+  const antecipado = p.saldoAnteriorCents === null ? 0 : Math.max(0, p.pagosCents - p.saldoAnteriorCents);
+  if ((p.status === "fechada" || p.status === "paga") && real && p.bancoCents !== null) {
+    const semAnterior = p.saldoAnteriorCents === null;
+    const gasto = semAnterior
+      ? p.bancoCents - p.ocultasCents
+      : p.bancoCents - (p.saldoAnteriorCents ?? 0) + p.pagosCents - p.ocultasCents;
+    return { totalCents: p.bancoCents, spentCents: Math.max(p.itensCents, gasto), advancedCents: antecipado };
+  }
+  return {
+    totalCents: p.itensCents,
+    spentCents: p.itensCents,
+    advancedCents: p.status === "aberta" ? antecipado : 0,
+  };
+}
+
 // Monta a série de um cartão. faturas são as do banco (qualquer ordem; as "futura" gravadas pelo banco não viram
-// fatura: dão só o valor das parcelas que já mandaram). totaisPorFatura é o total já somado no SQL, sem itens ocultos.
+// fatura: dão só o valor das parcelas que já mandaram). totaisPorFatura traz os valores de cada fatura (valoresDaFatura).
 // parcelasDaBase são as linhas parceladas da fatura base (a aberta; sem aberta, a última fechada), mandadas as parcelas
 // das futuras do banco, e cicloDe diz o ciclo de uma data de fechamento.
 export function montarSerie(
   faturas: readonly FaturaDoBanco[],
-  totaisPorFatura: ReadonlyMap<string, number>,
+  totaisPorFatura: ReadonlyMap<string, ValoresDaFatura>,
   parcelasDaBase: readonly LinhaParcelada[],
   cicloDe: (data: string) => string,
   mandadas: readonly ParcelaMandada[] = [],
@@ -89,7 +128,7 @@ export function montarSerie(
       dueOn: fatura.dueOn,
       status: fatura.status as FaturaDaSerie["status"],
       paidOn: fatura.paidOn,
-      totalCents: totaisPorFatura.get(fatura.id) ?? 0,
+      ...(totaisPorFatura.get(fatura.id) ?? { totalCents: 0, spentCents: 0, advancedCents: 0 }),
       futureItems: [],
     }))
     .sort((a, b) => a.closesOn.localeCompare(b.closesOn));
@@ -118,6 +157,8 @@ export function montarSerie(
     status: "futura",
     paidOn: null,
     totalCents: futura.totalCents,
+    spentCents: futura.totalCents,
+    advancedCents: 0,
     futureItems: futura.items,
   }));
 
@@ -183,13 +224,13 @@ export function selo(serie: SerieDoCartao): Selo {
   return ultimaPaga ? { kind: "paga", mes: mesDaFatura(ultimaPaga) } : null;
 }
 
-// Média das até seis últimas faturas paga ou fechada, arredondada. Sem nenhuma, a média é zero e meses é zero.
+// Média do gasto das até seis últimas faturas paga ou fechada, arredondada. Sem nenhuma, a média é zero e meses é zero.
 export function mediaDasSeis(serie: SerieDoCartao): { avgCents: number; meses: number } {
   const considera = serie.faturas
     .filter((fatura) => fatura.status === "paga" || fatura.status === "fechada")
     .slice(-6);
   if (considera.length === 0) return { avgCents: 0, meses: 0 };
-  const soma = considera.reduce((total, fatura) => total + fatura.totalCents, 0);
+  const soma = considera.reduce((total, fatura) => total + fatura.spentCents, 0);
   return { avgCents: Math.round(soma / considera.length), meses: considera.length };
 }
 
