@@ -39,3 +39,7 @@ export const textoDaQuantidade = (n: number): string => (n === 1 ? "1 gasto" : `
 
 export const rotuloDaCategoria = (c: Gastos["options"]["categories"][number]): string =>
   c.parentName ? `${c.parentName} › ${c.name}` : c.name;
+
+// A lista para em 500 linhas; o total e a contagem cobrem o ciclo inteiro.
+export const textoDoCorte = (mostrados: number, total: number): string =>
+  `Mostrando os ${mostrados} mais recentes de ${total}.`;

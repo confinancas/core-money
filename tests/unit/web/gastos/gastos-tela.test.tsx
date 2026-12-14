@@ -4,8 +4,14 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Gastos as Resposta } from "../../../../src/shared/api/reports";
 import { HideValuesProvider } from "../../../../src/web/components/ui/hide-values";
+import { ApiError } from "../../../../src/web/lib/api";
 import { Gastos } from "../../../../src/web/screens/Gastos";
-import { buscaCom, detalheDoGasto, filtrosDaBusca } from "../../../../src/web/screens/gastos/view-model";
+import {
+  buscaCom,
+  detalheDoGasto,
+  filtrosDaBusca,
+  textoDoCorte,
+} from "../../../../src/web/screens/gastos/view-model";
 
 // Tela Gastos (TASK-0217) com a leitura trocada por dados [TEST]. O pedido guarda o ciclo e os filtros de cada leitura.
 
@@ -17,6 +23,7 @@ const dados = vi.hoisted(() => ({
 vi.mock("../../../../src/web/api/reports", () => ({
   fetchGastos: async (ciclo: string, filtros: unknown) => {
     dados.pedidos.push({ ciclo, filtros });
+    if (dados.resposta === "vazio") throw new ApiError(404, "ciclo_indisponivel", "x");
     return dados.resposta;
   },
 }));
@@ -61,8 +68,8 @@ function Rota() {
   return <p data-testid="rota">{`${l.pathname}${l.search}`}</p>;
 }
 
-function abrir(entrada: string) {
-  dados.resposta = resposta;
+function abrir(entrada: string, comResposta: unknown = resposta) {
+  dados.resposta = comResposta;
   return render(
     <HideValuesProvider>
       <MemoryRouter initialEntries={[entrada]}>
@@ -122,6 +129,39 @@ describe("tela Gastos", () => {
     expect(within(lista).getAllByRole("listitem")).toHaveLength(2);
     expect(dados.pedidos[0]?.ciclo).toBe("atual");
     expect(screen.queryByRole("button", { name: "Ver todos os gastos" })).toBeNull();
+  });
+});
+
+describe("tela Gastos: voltar, vazio e corte", () => {
+  it("aberta por link direto, a seta volta ao relatório mesmo depois de trocar filtro (não sai do app)", async () => {
+    const user = userEvent.setup();
+    abrir("/gastos/2026-09");
+    await screen.findByText("[TEST] Cinema");
+    await user.selectOptions(screen.getByLabelText("Tipo de gasto"), "metas");
+    await screen.findByText("[TEST] Cinema");
+    await user.click(screen.getByRole("link", { name: "Voltar" }));
+    expect(screen.getByTestId("rota")).toHaveTextContent(/^\/relatorio$/);
+  });
+
+  it("os filtros continuam na tela enquanto a nova busca não chega", async () => {
+    const user = userEvent.setup();
+    abrir("/gastos/2026-09");
+    const tipo = await screen.findByLabelText("Tipo de gasto");
+    await user.selectOptions(tipo, "metas");
+    expect(screen.getByLabelText("Tipo de gasto")).toBe(tipo);
+  });
+
+  it("mês sem gastos oferece o mês atual", async () => {
+    const user = userEvent.setup();
+    abrir("/gastos/2026-01?tipo=metas", "vazio");
+    await user.click(await screen.findByRole("button", { name: "Ver os gastos do mês atual" }));
+    expect(screen.getByTestId("rota")).toHaveTextContent(/^\/gastos\/atual$/);
+  });
+
+  it("avisa quando a lista foi cortada", async () => {
+    abrir("/gastos/2026-09", { ...resposta, count: 900 });
+    expect(await screen.findByText("Mostrando os 2 mais recentes de 900.")).toBeInTheDocument();
+    expect(textoDoCorte(500, 612)).toBe("Mostrando os 500 mais recentes de 612.");
   });
 });
 

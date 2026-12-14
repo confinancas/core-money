@@ -45,9 +45,11 @@ const SQL_CARTOES = `SELECT k.id AS id, bi.institution_name AS bank, k.last4 AS 
   JOIN bank_items AS bi ON bi.id = k.bank_item_id JOIN pluggy_connections AS pc ON pc.id = bi.connection_id
   WHERE pc.household_id = ? ORDER BY bi.institution_name COLLATE NOCASE, k.last4`;
 
+// Categorias: as ativas e as arquivadas que têm transação no ciclo (para o filtro de um mês antigo). Binds: lar, lar, ciclo.
 const SQL_CATEGORIAS = `SELECT c.id AS id, c.name AS name, p.name AS parent_name FROM categories AS c
   LEFT JOIN categories AS p ON p.id = c.parent_id AND p.household_id = c.household_id
-  WHERE c.household_id = ? AND c.archived_at IS NULL
+  WHERE c.household_id = ? AND (c.archived_at IS NULL OR c.id IN
+    (SELECT t.category_id FROM transactions AS t WHERE t.household_id = ? AND t.cycle_key = ? AND t.category_id IS NOT NULL))
   ORDER BY COALESCE(p.name, c.name) COLLATE NOCASE, c.parent_id IS NOT NULL, c.name COLLATE NOCASE`;
 
 type Linha = {
@@ -108,7 +110,7 @@ export async function listCycleSpending(
     c.prepare(SQL_TOTAL).bind(...binds),
     c.prepare(SQL_LISTA).bind(...binds),
     c.prepare(SQL_CARTOES).bind(householdId),
-    c.prepare(SQL_CATEGORIAS).bind(householdId),
+    c.prepare(SQL_CATEGORIAS).bind(householdId, householdId, ciclo.key),
   ]);
   const t = (total?.results?.[0] ?? { cents: 0, n: 0 }) as { cents: number; n: number };
   return {

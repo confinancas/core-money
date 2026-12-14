@@ -145,6 +145,12 @@ describe("GET /api/reports/:cycleKey/gastos", () => {
     expect(juntos).toMatchObject({ totalCents: 2000, count: 1 });
     expect(juntos.filters).toEqual({ type: "conforto", categoryId: lazer, cardId: lar.cardId });
     expect(juntos.options.categories.find((c) => c.id === filha)?.parentName).toBe("Lazer");
+
+    // Arquivada: some das opções em mês sem gasto dela, aparece no mês em que tem.
+    await env.DB.prepare("UPDATE categories SET archived_at = ? WHERE id = ?").bind(AGORA, filha).run();
+    await tx(lar, { ciclo: "2026-08", cents: -100 });
+    expect((await ler(lar, "2026-09/gastos")).options.categories.some((c) => c.id === filha)).toBe(true);
+    expect((await ler(lar, "2026-08/gastos")).options.categories.some((c) => c.id === filha)).toBe(false);
   });
 
   it("atual é o ciclo em andamento; vizinhos só entre ciclos com gasto, sem o futuro", async () => {

@@ -62,7 +62,6 @@ export function SpendTypesCard({
               ) : (
                 <Link
                   to={`/gastos/${cycleKey}?tipo=${t.type}`}
-                  aria-label={`Ver os gastos de ${dados?.label}`}
                   className="flex min-h-11 items-center gap-2 text-[14px] font-bold text-ink no-underline"
                 >
                   <SpendTypeDot type={t.type} />

@@ -24,11 +24,11 @@ describe("SpendTypesCard", () => {
         </MemoryRouter>
       </HideValuesProvider>,
     );
-    expect(screen.getByRole("link", { name: "Ver os gastos de Prazeres" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Prazeres/ })).toHaveAttribute(
       "href",
       "/gastos/2026-09?tipo=prazeres",
     );
-    expect(screen.getByRole("link", { name: "Ver os gastos de Educação" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Educação/ })).toHaveAttribute(
       "href",
       "/gastos/2026-09?tipo=educacao",
     );

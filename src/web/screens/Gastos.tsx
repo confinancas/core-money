@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { CARTAO_CONTA, type Gastos as Resposta } from "../../shared/api/reports";
 import { todayInSaoPaulo } from "../../shared/cycle";
@@ -24,6 +24,7 @@ import {
   rotuloDaCategoria,
   temFiltro,
   textoDaQuantidade,
+  textoDoCorte,
 } from "./gastos/view-model";
 import { tituloDoMes } from "./relatorio/view-model";
 
@@ -44,22 +45,37 @@ export function Gastos() {
   const navegar = useNavigate();
   const filtros = filtrosDaBusca(busca);
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
+  const [buscando, setBuscando] = useState(true);
+  const [tentativa, setTentativa] = useState(0);
   const { tipo, categoria, cartao } = filtros;
+  // Decidido na entrada: a troca de mês e de filtro (replace) dá chave nova à entrada, e a seta não pode sair do app.
+  const temHistorico = useRef(localizacao.key !== "default").current;
 
-  const carregar = useCallback(async () => {
-    setEstado({ tipo: "carregando" });
-    try {
-      setEstado({ tipo: "pronto", gastos: await fetchGastos(cycleKey, { tipo, categoria, cartao }) });
-    } catch (erro) {
-      setEstado(
-        erro instanceof ApiError && erro.code === "ciclo_indisponivel" ? { tipo: "vazio" } : { tipo: "erro" },
-      );
-    }
-  }, [cycleKey, tipo, categoria, cartao]);
-
+  // Com dados na tela, a nova busca não volta ao esqueleto (os filtros ficam montados, com o foco); a resposta de uma
+  // busca já trocada é descartada. tentativa: o "tentar de novo" do erro.
   useEffect(() => {
-    void carregar();
-  }, [carregar]);
+    void tentativa;
+    let ativa = true;
+    setBuscando(true);
+    fetchGastos(cycleKey, { tipo, categoria, cartao })
+      .then((gastos) => {
+        if (ativa) setEstado({ tipo: "pronto", gastos });
+      })
+      .catch((erro: unknown) => {
+        if (!ativa) return;
+        setEstado(
+          erro instanceof ApiError && erro.code === "ciclo_indisponivel"
+            ? { tipo: "vazio" }
+            : { tipo: "erro" },
+        );
+      })
+      .finally(() => {
+        if (ativa) setBuscando(false);
+      });
+    return () => {
+      ativa = false;
+    };
+  }, [cycleKey, tipo, categoria, cartao, tentativa]);
 
   const g = estado.tipo === "pronto" ? estado.gastos : null;
   // Troca de mês e de filtro substituem a entrada: a seta de voltar leva a quem abriu a tela.
@@ -67,7 +83,6 @@ export function Gastos() {
     navegar(`/gastos/${chave}${novaBusca}`, { replace: true });
   const mudarFiltro = (chave: keyof Filtros, valor: string | null) =>
     irPara(g?.cycle.key ?? cycleKey, buscaCom(filtros, chave, valor));
-  const temHistorico = localizacao.key !== "default";
 
   let corpo: ReactNode;
   if (estado.tipo === "carregando") {
@@ -78,12 +93,32 @@ export function Gastos() {
       </div>
     );
   } else if (estado.tipo === "erro") {
-    corpo = <ErrorState title="Não deu para carregar os gastos." onRetry={() => void carregar()} />;
+    corpo = (
+      <ErrorState
+        title="Não deu para carregar os gastos."
+        onRetry={() => {
+          setEstado({ tipo: "carregando" });
+          setTentativa((n) => n + 1);
+        }}
+      />
+    );
   } else if (estado.tipo === "vazio") {
-    corpo = <EmptyState title="Não há gastos para mostrar neste mês." />;
+    corpo = (
+      <EmptyState
+        title="Não há gastos para mostrar neste mês."
+        action={
+          <Button variant="secondary" onClick={() => irPara("atual", "")}>
+            Ver os gastos do mês atual
+          </Button>
+        }
+      />
+    );
   } else {
     corpo = (
-      <div className="grid items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div
+        aria-busy={buscando}
+        className="grid items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+      >
         <PainelDeFiltros
           gastos={estado.gastos}
           filtros={filtros}
@@ -212,6 +247,9 @@ function Lista({ gastos }: { gastos: Resposta }) {
   return (
     <Card className="flex flex-col gap-1">
       <h2 className="pb-1 text-[16px] font-extrabold text-ink">Do mais recente ao mais antigo</h2>
+      {gastos.count > gastos.items.length && (
+        <p className="text-[12px] text-ink-2">{textoDoCorte(gastos.items.length, gastos.count)}</p>
+      )}
       <ul className="flex flex-col">
         {gastos.items.map((item) => (
           <li key={item.id} className="border-b border-divider text-ink last:border-b-0">
