@@ -733,6 +733,37 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     expect(detalhe.avg6Cents).toBe(Math.round((50_000 + 290_000 + 80_000 + 0) / 4));
   });
 
+  it("no dia do fechamento, o pagamento do valor exato da fatura é dela e conta no ciclo seguinte", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    const fatura = (id: string, fecha: string, banco: number) =>
+      inserirFatura(cartao, { id, fecha, vence: `${fecha.slice(0, 8)}17`, status: "paga", banco });
+    await fatura("n1", "2026-02-10", 112_888);
+    await fatura("n2", "2026-03-10", 108_291);
+    await fatura("n3", "2026-04-10", 109_845);
+    const credito = (id: string, data: string, valorCentavos: number) =>
+      inserirCompra({
+        id,
+        cartaoId: cartao,
+        faturaId: null,
+        data,
+        valorCentavos,
+        movimento: "pagamento_fatura",
+      });
+    await credito("pg1", "2026-02-13", 112_888);
+    // Pago no próprio dia em que a fatura de março fechou: é dela, e entra no ciclo de abril.
+    await credito("pg2", "2026-03-10", 108_291);
+    // Crédito no dia do fechamento de abril com outro valor: antecipação de abril.
+    await credito("ant", "2026-04-10", 5_000);
+    const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
+    expect(detalhe.bills.map((b) => [b.billId, b.spentCents, b.advancedCents])).toEqual([
+      ["n1", 112_888, 0],
+      ["n2", 108_291, 0],
+      ["n3", 109_845 - 108_291 + 108_291 + 5_000, 5_000],
+    ]);
+  });
+
   it("aberta: o que se pagou desde o fechamento além da fatura anterior aparece como antecipado", async () => {
     const lar = await criarLar();
     await inserirCiclos(lar);
