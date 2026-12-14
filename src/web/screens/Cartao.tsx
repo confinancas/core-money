@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import type { RespostaDeCartao } from "../../shared/api/cards";
 import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
 import { formatDayMonth, monthNamePt } from "../../shared/format/dates";
@@ -58,7 +58,7 @@ export function Cartao() {
           {falhou ? <ErrorState onRetry={() => void carregar()} /> : <SkeletonCard />}
         </div>
       ) : (
-        <Corpo dados={dados} hoje={hoje} escolhida={escolhida} aoEscolher={setEscolhida} />
+        <Corpo cardId={cardId} dados={dados} hoje={hoje} escolhida={escolhida} aoEscolher={setEscolhida} />
       )}
     </section>
   );
@@ -155,11 +155,13 @@ function Rotulo({ rotulo, valor }: { rotulo: string; valor: string }) {
 }
 
 function Corpo({
+  cardId,
   dados,
   hoje,
   escolhida,
   aoEscolher,
 }: {
+  cardId: string;
   dados: RespostaDeCartao;
   hoje: string;
   escolhida: number | null;
@@ -190,6 +192,12 @@ function Corpo({
           {dados.openItems.map((compra) => (
             <LinhaDeCompra key={compra.id} compra={compra} hoje={hoje} mostrarBanco={false} />
           ))}
+          <GastosDoCartao cardId={cardId} />
+        </Card>
+      )}
+      {open === null && (
+        <Card>
+          <GastosDoCartao cardId={cardId} />
         </Card>
       )}
     </div>
@@ -205,4 +213,16 @@ function indicePadrao(faturas: RespostaDeCartao["bills"]): number {
     if (fatura && (fatura.status === "fechada" || fatura.status === "paga")) return indice;
   }
   return 0;
+}
+
+// Leva à tela Gastos (TASK-0217) já filtrada por este cartão, no mês atual; lá dá para trocar de mês e tirar o filtro.
+function GastosDoCartao({ cardId }: { cardId: string }) {
+  return (
+    <Link
+      to={`/gastos/atual?cartao=${encodeURIComponent(cardId)}`}
+      className="flex min-h-11 items-center justify-center pt-2 text-[14px] font-extrabold text-primary-ink"
+    >
+      Ver gastos do cartão por mês
+    </Link>
+  );
 }

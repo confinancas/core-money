@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type { RelatorioDoCiclo } from "../../../shared/api/reports";
 import { SPEND_TYPES } from "../../../shared/spend-types";
 import { PlanActualRow } from "../../components/charts/PlanActualRow";
@@ -13,11 +13,14 @@ import { diferencaDasContas, diferencaDoTipo, textoDoPlano } from "./view-model"
 const dadosDoTipo = (id: string) => SPEND_TYPES.find((t) => t.id === id);
 
 // Bloco 4: planejado × realizado por tipo de gasto, e o botão que leva a ajustar a distribuição.
+// Cada tipo (menos Investimentos, que é a sobra da renda e não tem lista) abre a tela Gastos filtrada por ele (TASK-0217).
 export function SpendTypesCard({
   tipos,
+  cycleKey,
   textoDaIa = null,
 }: {
   tipos: RelatorioDoCiclo["spendTypes"];
+  cycleKey: string;
   textoDaIa?: string | null;
 }) {
   const navegar = useNavigate();
@@ -50,11 +53,25 @@ export function SpendTypesCard({
           const dif = diferencaDoTipo(t.type, t.realizedPct, t.planPct);
           return (
             <li key={t.type} className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-[14px] font-bold text-ink">
-                <SpendTypeDot type={t.type} />
-                <span className="flex-1">{dados?.label}</span>
-                <Money cents={t.amountCents} />
-              </div>
+              {t.type === "investimentos" ? (
+                <div className="flex items-center gap-2 text-[14px] font-bold text-ink">
+                  <SpendTypeDot type={t.type} />
+                  <span className="flex-1">{dados?.label}</span>
+                  <Money cents={t.amountCents} />
+                </div>
+              ) : (
+                <Link
+                  to={`/gastos/${cycleKey}?tipo=${t.type}`}
+                  className="flex min-h-11 items-center gap-2 text-[14px] font-bold text-ink no-underline"
+                >
+                  <SpendTypeDot type={t.type} />
+                  <span className="flex-1">{dados?.label}</span>
+                  <Money cents={t.amountCents} />
+                  <span aria-hidden="true" className="text-ink-2">
+                    ›
+                  </span>
+                </Link>
+              )}
               <PlanActualRow
                 color={dados?.color ?? "#000000"}
                 planPct={t.planPct}

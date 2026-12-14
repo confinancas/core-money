@@ -110,3 +110,40 @@ export const PixDoMesSchema = z.object({
 });
 
 export type PixDoMes = z.infer<typeof PixDoMesSchema>;
+
+// Contrato de GET /api/reports/:cycleKey/gastos (TASK-0217): os gastos do ciclo (cartão, Pix, boleto, débito), com
+// filtros opcionais de tipo, categoria (a mãe inclui as filhas) e cartão ("conta" = fora do cartão), os ciclos vizinhos
+// e as opções dos filtros. Sem filtro, o total é o "gastou" do relatório; com o tipo, o número do bloco "Tipos de gasto".
+export const TipoDoFiltro = Tipo.exclude(["investimentos"]);
+export const CARTAO_CONTA = "conta";
+export const GastosSchema = z.object({
+  filters: z.object({
+    type: TipoDoFiltro.nullable(),
+    categoryId: z.string().nullable(),
+    cardId: z.string().nullable(),
+  }),
+  cycle: z.object({ key: Chave, startsOn: Data, endsOn: Data, closed: z.boolean() }),
+  prevCycleKey: Chave.nullable(),
+  nextCycleKey: Chave.nullable(),
+  totalCents: Centavos,
+  count: z.number().int(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      localDate: Data,
+      categoryName: z.string().nullable(),
+      spendType: TipoDoFiltro,
+      channel: z.string(),
+      amountCents: Centavos,
+      detailPath: z.string(),
+    }),
+  ),
+  options: z.object({
+    cards: z.array(z.object({ id: z.string(), label: z.string() })),
+    categories: z.array(z.object({ id: z.string(), name: z.string(), parentName: z.string().nullable() })),
+  }),
+});
+
+export type Gastos = z.infer<typeof GastosSchema>;
+export type TipoDoGasto = z.infer<typeof TipoDoFiltro>;
