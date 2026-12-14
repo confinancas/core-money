@@ -1,5 +1,5 @@
 import type { RespostaDoInicio } from "../../shared/api/home";
-import { projectFutureBills } from "../../shared/cards/installments";
+import { projectFutureBills, ultimasDeCadaSerie } from "../../shared/cards/installments";
 import { type Ciclo, cycleAfter, cycleForDate } from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
 import { cicloDaData, rotuloDoCartao } from "../cards/montagem";
@@ -110,7 +110,17 @@ function parcelasProjetadas(
 ): number {
   const jaMandadas = new Set(mandadas.map((l) => chaveDaParcela(l, l.installment_number)));
   let soma = 0;
-  for (const linha of bases) {
+  // A consulta traz as faturas da última real até a aberta: cada compra projeta da última fatura onde apareceu.
+  const ultimas = ultimasDeCadaSerie(
+    bases.map((l) => ({
+      l,
+      closesOn: l.closes_on as string,
+      installmentNumber: l.installment_number,
+      installmentTotal: l.installment_total,
+      key: `${l.card_id}|${l.establishment_key ?? nomeDe(l)}`,
+    })),
+  );
+  for (const { l: linha } of ultimas) {
     const nome = nomeDe(linha);
     const projetadas = projectFutureBills(
       { closesOn: linha.closes_on as string, dueOn: null },

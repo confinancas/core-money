@@ -46,11 +46,23 @@ describe("resolveCardBill: primeiro fechamento conhecido (correção da TASK-020
     });
   });
 
-  it("uma real anterior à compra não a leva; a aberta fica a 36 dias, além do teto de 35 (R10), e a compra fica sem fatura", () => {
-    // O fechamento calculado da compra é 03/11, antes da aberta (03/12) e sem fatura real: fica sem fatura.
+  it("uma real anterior à compra não a leva; a aberta fica a 36 dias, além do teto de 35 (R10): a compra vai para a fechada sintética do ciclo dela", () => {
+    // O fechamento calculado da compra é 03/11: já fechou, depois da última real (03/10), e o banco ainda não mandou a
+    // real. Fica numa fechada sintética, que a real herda quando chegar (TASK-0215).
     const real = { id: "[TEST] real-out", closes_on: "2026-10-03" };
     expect(
       resolveCardBill(transacao({ date: "2026-10-28T12:00:00.000Z" }), contexto({ knownBills: [real] })),
+    ).toEqual({ billId: `sint:${CARTAO}:2026-11-03`, closesOn: "2026-11-03" });
+  });
+
+  it("fechamento passado antes da última real e sem real continua sem fatura", () => {
+    const reais = [
+      { id: "[TEST] real-set", closes_on: "2026-09-03" },
+      { id: "[TEST] real-nov", closes_on: "2026-11-03" },
+    ];
+    // A compra de 28/09 fecha em 03/10, entre duas reais: o banco não tem essa fatura, e ela não é criada.
+    expect(
+      resolveCardBill(transacao({ date: "2026-09-28T12:00:00.000Z" }), contexto({ knownBills: reais })),
     ).toBeNull();
   });
 

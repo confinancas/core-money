@@ -241,6 +241,26 @@ describe("mapTransaction: fatura e futura", () => {
       id: `sint:${CARTAO}:2026-12-03`,
       card_id: CARTAO,
       closes_on: "2026-12-03",
+      status: "futura",
+    });
+  });
+
+  it("fechamento que já passou depois da última real cria a fechada sintética (TASK-0215)", () => {
+    // Real de outubro, aberta de dezembro: a compra de 28/10 fecha em 03/11, e o banco ainda não mandou essa real.
+    const linha = mapTransaction(
+      transacao({ date: "2026-10-28T12:00:00.000Z" }),
+      contaCartao(
+        faturasComAberta({
+          openClosesOn: "2026-12-03",
+          knownBills: [{ id: "[TEST] real-out", closes_on: "2026-10-03" }],
+        }),
+      ),
+    );
+    expect(linha.futura).toEqual({
+      id: `sint:${CARTAO}:2026-11-03`,
+      card_id: CARTAO,
+      closes_on: "2026-11-03",
+      status: "fechada",
     });
   });
 

@@ -289,9 +289,9 @@ export async function gravarLinhasDaFatia(
       ...[...futuras.values()].map((futura) =>
         db.$client
           .prepare(
-            "INSERT INTO bills (id, card_id, closes_on, due_on, amount_cents, status, paid_on, cycle_key) VALUES (?, ?, ?, NULL, NULL, 'futura', NULL, NULL) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO bills (id, card_id, closes_on, due_on, amount_cents, status, paid_on, cycle_key) VALUES (?, ?, ?, NULL, NULL, ?, NULL, NULL) ON CONFLICT (id) DO NOTHING",
           )
-          .bind(futura.id, futura.card_id, futura.closes_on),
+          .bind(futura.id, futura.card_id, futura.closes_on, futura.status),
       ),
     );
 

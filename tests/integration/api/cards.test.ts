@@ -1025,7 +1025,7 @@ describe("rodada 1: regras que as mutações provaram", () => {
     expect(resposta.cards.find((c) => c.id === nubank)?.current?.totalCents).toBe(234_000);
   });
 
-  it("K3: uma fatura fechada não projeta parcelas quando há aberta", async () => {
+  it("K3 (TASK-0215): a parcela da fechada real que não veio na aberta segue na aberta e nas futuras", async () => {
     const lar = await criarLar();
     await inserirCiclos(lar);
     const cartao = lar.cardId;
@@ -1053,6 +1053,86 @@ describe("rodada 1: regras que as mutações provaram", () => {
       ciclo: "2026-09",
     });
     const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
+    // O banco não mandou a parcela 2 na aberta: ela entra na aberta, e a 3 na futura.
+    expect(resposta.openBillsCents).toBe(3_000);
+    expect(resposta.futureInstallmentsCents).toBe(3_000);
+  });
+
+  it("TASK-0215: a compra que continua não se repete pela fechada, e a fechada sintética recebe a parcela que faltou", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    const nov = `sint:${cartao}:2026-11-03`;
+    const dez = `sint:${cartao}:2026-12-03`;
+    await inserirFatura(cartao, {
+      id: "r-out",
+      fecha: "2026-10-03",
+      vence: "2026-10-10",
+      status: "paga",
+      banco: 9_000,
+    });
+    await inserirFatura(cartao, { id: nov, fecha: "2026-11-03", vence: null, status: "fechada" });
+    await inserirFatura(cartao, { id: dez, fecha: "2026-12-03", vence: null, status: "aberta" });
+    const compra = (id: string, faturaId: string, data: string, parcela: [number, number], valor: number) =>
+      inserirCompra({
+        id,
+        cartaoId: cartao,
+        faturaId,
+        data,
+        valorCentavos: valor,
+        parcela,
+        chave: `TEST ${id.split("-")[0]}`,
+      });
+    // Antiga: só veio na real de outubro (5 de 6). Segue: 2 de 3 em outubro e 3 de 3 em novembro. Nova: 1 de 2 em novembro.
+    await compra("antiga-5", "r-out", "2026-10-03", [5, 6], -4_000);
+    await compra("segue-2", "r-out", "2026-10-02", [2, 3], -1_000);
+    await compra("segue-3", nov, "2026-10-20", [3, 3], -1_000);
+    await compra("nova-1", nov, "2026-10-25", [1, 2], -700);
+    const { corpo } = await chamar(appDoLar(lar), `/api/cards/${encodeURIComponent(cartao)}`);
+    const serie = RespostaDeCartaoSchema.parse(corpo).bills;
+    const total = (fecha: string) => serie.find((f) => f.closesOn === fecha)?.totalCents;
+    expect(total("2026-10-03")).toBe(9_000);
+    // Novembro: as compras dela (1.000 e 700) e a parcela 6 da antiga (4.000), que o banco não mandou.
+    expect(total("2026-11-03")).toBe(1_000 + 700 + 4_000);
+    // Dezembro: só a 2 de 2 da nova; a antiga e a que segue acabaram.
+    expect(total("2026-12-03")).toBe(700);
+    expect(serie.filter((f) => f.status === "futura")).toEqual([]);
+  });
+
+  it("TASK-0215: a parcela oculta na aberta não volta pela real anterior", async () => {
+    const lar = await criarLar();
+    await inserirCiclos(lar);
+    const cartao = lar.cardId;
+    const aberta = `sint:${cartao}:2026-11-03`;
+    await inserirFatura(cartao, {
+      id: "r-out",
+      fecha: "2026-10-03",
+      vence: "2026-10-10",
+      status: "paga",
+      banco: 2_000,
+    });
+    await inserirFatura(cartao, { id: aberta, fecha: "2026-11-03", vence: null, status: "aberta" });
+    await inserirCompra({
+      id: "o-3",
+      cartaoId: cartao,
+      faturaId: "r-out",
+      data: "2026-10-01",
+      valorCentavos: -2_000,
+      parcela: [3, 10],
+      chave: "TEST oculta",
+    });
+    await inserirCompra({
+      id: "o-4",
+      cartaoId: cartao,
+      faturaId: aberta,
+      data: "2026-10-20",
+      valorCentavos: -2_000,
+      parcela: [4, 10],
+      chave: "TEST oculta",
+      oculto: true,
+    });
+    const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
+    expect(resposta.openBillsCents).toBe(0);
     expect(resposta.futureInstallmentsCents).toBe(0);
   });
 

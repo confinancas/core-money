@@ -522,7 +522,7 @@ describe("ingestTransactions: isolamento e futura", () => {
         card_id: cardId,
         bill_id: futuraId,
         external_id: externalId,
-        futura: { id: futuraId, card_id: cardId, closes_on: "2026-12-03" },
+        futura: { id: futuraId, card_id: cardId, closes_on: "2026-12-03", status: "futura" },
       });
 
     await ingestTransactions(db, {

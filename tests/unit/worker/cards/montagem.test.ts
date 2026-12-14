@@ -51,6 +51,7 @@ describe("montarSerie", () => {
       amountCents,
       hidden: false,
       key: name,
+      closesOn: "2026-12-08",
     });
     const serie = montarSerie(
       [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
@@ -82,6 +83,7 @@ describe("montarSerie", () => {
       amountCents,
       hidden: false,
       key: "[TEST] Clínica",
+      closesOn: "2026-12-08",
     });
     const mandada = (amountCents: number) => ({
       closesOn: "2027-01-08",
@@ -98,6 +100,74 @@ describe("montarSerie", () => {
       [mandada(17_501), mandada(19_002)],
     );
     expect(serie.futurasCents).toBe(19_002 + 17_501);
+  });
+
+  it("compra que o banco parou de mandar na última real segue nas faturas seguintes: fechada sintética, aberta e futuras", () => {
+    const parcela = (
+      closesOn: string,
+      installmentNumber: number,
+      installmentTotal: number,
+      amountCents: number,
+    ) => ({
+      name: "[TEST] Loja",
+      installmentNumber,
+      installmentTotal,
+      amountCents,
+      hidden: false,
+      key: "[TEST] Loja",
+      closesOn,
+    });
+    const serie = montarSerie(
+      [
+        fatura("real-nov", "2026-11-09", "paga"),
+        fatura("sint:c:2026-12-09", "2026-12-09", "fechada"),
+        fatura("sint:c:2027-01-09", "2027-01-09", "aberta"),
+      ],
+      new Map([
+        ["real-nov", v(65_525)],
+        ["sint:c:2026-12-09", v(27_322)],
+        ["sint:c:2027-01-09", v(16_492)],
+      ]),
+      [
+        // A compra antiga só veio na real de novembro (13 de 24), e não nas seguintes.
+        parcela("2026-11-09", 13, 24, -23_704),
+        // A que vem todo mês não se repete: a última aparição é a da aberta.
+        parcela("2026-11-09", 8, 10, -1_000),
+        parcela("2027-01-09", 10, 10, -1_000),
+      ],
+      cicloDe,
+    );
+    const porFechamento = new Map(serie.faturas.map((f) => [f.closesOn, f]));
+    expect(porFechamento.get("2026-11-09")?.totalCents).toBe(65_525);
+    expect(porFechamento.get("2026-12-09")?.totalCents).toBe(27_322 + 23_704);
+    expect(porFechamento.get("2026-12-09")?.spentCents).toBe(27_322 + 23_704);
+    expect(porFechamento.get("2027-01-09")?.totalCents).toBe(16_492 + 23_704);
+    const futuras = serie.faturas.filter((f) => f.status === "futura");
+    expect(futuras).toHaveLength(9);
+    expect(futuras[0]?.futureItems).toEqual([{ name: "[TEST] Loja", installment: 16, of: 24 }]);
+    expect(futuras.every((f) => f.totalCents === 23_704)).toBe(true);
+  });
+
+  it("série que parou e acabou antes da base: só as parcelas que faltavam, nenhuma futura", () => {
+    const serie = montarSerie(
+      [fatura("real-nov", "2026-11-09", "paga"), fatura("sint:c:2027-01-09", "2027-01-09", "aberta")],
+      new Map([["sint:c:2027-01-09", v(0)]]),
+      [
+        {
+          name: "[TEST] Loja",
+          installmentNumber: 11,
+          installmentTotal: 12,
+          amountCents: -5_000,
+          hidden: false,
+          key: "[TEST] Loja",
+          closesOn: "2026-11-09",
+        },
+      ],
+      cicloDe,
+    );
+    // A 12 cairia em dezembro, que não tem fatura: a aberta de janeiro não recebe a 13, que não existe.
+    expect(serie.faturas.find((f) => f.status === "aberta")?.totalCents).toBe(0);
+    expect(serie.futurasCents).toBe(0);
   });
 
   it("a chave do ciclo vem da fatura; sem ela, do calendário (cicloDe)", () => {

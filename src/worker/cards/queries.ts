@@ -1,8 +1,6 @@
 import type { RespostaDeCartao, RespostaDeCartoes } from "../../shared/api/cards";
-import type { LinhaParcelada } from "../../shared/cards/installments";
 import type { Ciclo } from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
-import { COUNTS_SQL } from "../cycle/predicates";
 import type { Db } from "../db/client";
 import {
   cicloDaData,
@@ -12,6 +10,7 @@ import {
   mediaDasSeis,
   melhorDia,
   montarSerie,
+  type ParcelaDaBase,
   type ParcelaMandada,
   paraCompra,
   rotuloDoCartao,
@@ -80,7 +79,10 @@ const sqlTotais = (escopo: Escopo) => `SELECT b.id AS bill_id, b.status AS statu
   ) AS f ON f.id = b.id
   WHERE b.card_id IN ${escopo.sql}`;
 
-// Parcelas da fatura-base: a aberta, ou a última fechada quando não há aberta. Só compras parceladas que contam.
+// Parcelas das faturas desde 3 meses antes da última real fechada ou paga (sem real, da última fechada) até a aberta,
+// também as ocultas (quem usa as trata). Quem usa fica com a última aparição de cada compra (ultimasDeCadaSerie).
+// shortcut: o Pluggy pode pular a parcela de uma compra antiga em até 3 reais seguidas; se pular mais, a projeção
+// some até ela voltar. Ancorar na última aparição da série se acontecer.
 export const sqlParcelasDaBase = (
   escopo: Escopo,
 ) => `SELECT t.id AS id, b.card_id AS card_id, t.original_description AS original_description,
@@ -88,10 +90,11 @@ export const sqlParcelasDaBase = (
     t.amount_cents AS amount_cents, t.installment_number AS installment_number, t.installment_total AS installment_total,
     t.hidden AS hidden, b.closes_on AS closes_on, t.establishment_key AS establishment_key
   FROM transactions AS t JOIN bills AS b ON b.id = t.bill_id
-  WHERE b.card_id IN ${escopo.sql} AND ${COUNTS_SQL} AND t.movement = 'compra' AND t.installment_total > t.installment_number
-    AND (b.status = 'aberta' OR (b.status IN ('fechada', 'paga')
-      AND b.id = (SELECT f.id FROM bills AS f WHERE f.card_id = b.card_id AND f.status IN ('fechada', 'paga') ORDER BY f.closes_on DESC LIMIT 1)
-      AND NOT EXISTS (SELECT 1 FROM bills AS a WHERE a.card_id = b.card_id AND a.status = 'aberta')))`;
+  WHERE b.card_id IN ${escopo.sql} AND t.removed_at IS NULL AND t.movement = 'compra' AND t.installment_total > 1
+    AND b.status IN ('aberta', 'fechada', 'paga') AND b.closes_on >= COALESCE(
+      (SELECT date(MAX(r.closes_on), '-3 months') FROM bills AS r WHERE r.card_id = b.card_id AND r.status IN ('fechada', 'paga')
+        AND substr(r.id, 1, 5) <> 'sint:'),
+      (SELECT MAX(r.closes_on) FROM bills AS r WHERE r.card_id = b.card_id AND r.status IN ('fechada', 'paga')), '')`;
 
 // Parcelas que o banco já mandou nas faturas futuras (também as ocultas: não voltam pela projeção).
 const sqlParcelasMandadas = (escopo: Escopo) => `SELECT b.card_id AS card_id, b.closes_on AS closes_on,
@@ -176,8 +179,9 @@ type LinhaDeParcela = {
   installment_total: number;
   hidden: number;
   establishment_key: string | null;
+  closes_on: string;
 };
-type LinhaDeMandada = Omit<LinhaDeParcela, "id"> & { closes_on: string };
+type LinhaDeMandada = Omit<LinhaDeParcela, "id">;
 type LinhaDeTotal = {
   bill_id: string;
   status: string;
@@ -244,9 +248,10 @@ const nomeDaLinha = (linha: Omit<LinhaDeParcela, "id">): string =>
     originalDescription: linha.original_description,
   });
 
-function parcelasDe(linhasDeParcela: readonly LinhaDeParcela[]): (LinhaParcelada & { cardId: string })[] {
+function parcelasDe(linhasDeParcela: readonly LinhaDeParcela[]): (ParcelaDaBase & { cardId: string })[] {
   return linhasDeParcela.map((linha) => ({
     cardId: linha.card_id,
+    closesOn: linha.closes_on,
     name: nomeDaLinha(linha),
     installmentNumber: linha.installment_number,
     installmentTotal: linha.installment_total,
