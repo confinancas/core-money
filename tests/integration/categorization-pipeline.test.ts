@@ -314,6 +314,154 @@ describe("pipeline: o que não entra na categoria", () => {
   });
 });
 
+describe("IOF da compra (TASK-0216)", () => {
+  const compraNoCartao = (
+    lar: Lar,
+    extra: Partial<Parameters<typeof inserirTransacao>[1]> & { descricao: string },
+  ) =>
+    inserirTransacao(lar, {
+      na: "cartao",
+      movement: "compra",
+      amountCents: -56925,
+      localDate: "2026-11-23",
+      categoryId: categoriaDoLar(lar, "assinaturas"),
+      categorizedBy: "regra",
+      spendType: "conforto",
+      spendTypeSource: "categoria",
+      ...extra,
+    });
+  const iof = (
+    lar: Lar,
+    descricao: string,
+    valor: number,
+    dia: string,
+    extra: Partial<MappedTransaction> = {},
+  ) =>
+    linhaDaImportacao(lar, {
+      descricao,
+      amount_cents: valor,
+      local_date: dia,
+      occurred_at: `${dia}T14:00:00.000Z`,
+      movement: valor > 0 ? "estorno" : "compra",
+      ...extra,
+    });
+
+  it("o IOF com o nome da compra e o IOF sem nome (pelo par de mesmo valor) levam a categoria e o tipo da compra", async () => {
+    const lar = await criarLar();
+    await compraNoCartao(lar, { descricao: "[TEST] SERVICO* NUVEM" });
+
+    const [devolvido, cobrado] = await importar(lar, [
+      iof(lar, "IOF de volta de [TEST] Servico* Nuvem", 1700, "2026-11-23"),
+      iof(lar, "IOF de compra internacional", -1700, "2026-11-24"),
+    ]);
+
+    for (const id of [devolvido, cobrado]) {
+      const linha = await lerTransacao(id ?? "");
+      expect(linha.category_id).toBe(categoriaDoLar(lar, "assinaturas"));
+      expect(linha.spend_type).toBe("conforto");
+      expect(linha.spend_type_source).toBe("categoria");
+      expect(linha.categorized_by).toBe("iof");
+      expect(linha.rule_id).toBeNull();
+    }
+  });
+
+  it("IOF sem nome e sem par acha a compra pelos 3,5%; a regra do IOF perde para a compra, e IOF sem compra fica com a regra", async () => {
+    const lar = await criarLar();
+    await compraNoCartao(lar, { descricao: "[TEST] LOJA LA FORA", categoryId: categoriaDoLar(lar, "lazer") });
+    const regra = await criarRegra(lar, {
+      scope: "estabelecimento",
+      matchValue: "IOF DE COMPRA INTERNACIONAL",
+      setCategoryId: categoriaDoLar(lar, "outros"),
+    });
+
+    const [daCompra, semCompra] = await importar(lar, [
+      iof(lar, "IOF de compra internacional", -1992, "2026-11-24"),
+      iof(lar, "IOF de compra internacional", -500, "2026-11-24"),
+    ]);
+
+    const ligado = await lerTransacao(daCompra ?? "");
+    expect(ligado.category_id).toBe(categoriaDoLar(lar, "lazer"));
+    expect(ligado.categorized_by).toBe("iof");
+    const solto = await lerTransacao(semCompra ?? "");
+    expect(solto.category_id).toBe(categoriaDoLar(lar, "outros"));
+    expect(solto.rule_id).toBe(regra);
+  });
+
+  it("a compra categorizada pela regra no mesmo lote já serve; outro cartão, fora da janela ou sem categoria não serve", async () => {
+    const lar = await criarLar();
+    await criarRegra(lar, {
+      scope: "estabelecimento",
+      matchValue: "[TEST] ASSINATURA X",
+      setCategoryId: categoriaDoLar(lar, "assinaturas"),
+    });
+    await compraNoCartao(lar, { descricao: "[TEST] LONGE", localDate: "2026-11-10" });
+    await compraNoCartao(lar, { descricao: "[TEST] SEM CATEGORIA", categoryId: null, categorizedBy: null });
+
+    const [, junto, longe, semCategoria] = await importar(lar, [
+      linhaDaImportacao(lar, {
+        descricao: "[TEST] Assinatura X",
+        amount_cents: -10000,
+        local_date: "2026-11-23",
+      }),
+      iof(lar, "IOF de volta de [TEST] Assinatura X", 350, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Longe", 1992, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Sem categoria", 1992, "2026-11-23"),
+    ]);
+
+    expect((await lerTransacao(junto ?? "")).category_id).toBe(categoriaDoLar(lar, "assinaturas"));
+    expect((await lerTransacao(longe ?? "")).category_id).toBeNull();
+    expect((await lerTransacao(semCategoria ?? "")).category_id).toBeNull();
+  });
+
+  it("IOF com nome não casa pelo valor, e o IOF que o casal categorizou não muda", async () => {
+    const lar = await criarLar();
+    await compraNoCartao(lar, {
+      descricao: "[TEST] OUTRA LOJA",
+      amountCents: -10000,
+      categoryId: categoriaDoLar(lar, "lazer"),
+    });
+    const escolhido = await inserirTransacao(lar, {
+      na: "cartao",
+      movement: "compra",
+      amountCents: -350,
+      descricao: "IOF de compra internacional",
+      localDate: "2026-11-23",
+      categoryId: categoriaDoLar(lar, "outros"),
+      categorizedBy: lar.memberId,
+    });
+
+    const [comNome] = await importar(lar, [iof(lar, "IOF de volta de [TEST] Sem compra", 350, "2026-11-23")]);
+    await processNewTransactions(createDb(env.DB, newMeter()), lar.householdId, [escolhido], AGORA);
+
+    expect((await lerTransacao(comNome ?? "")).category_id).toBeNull();
+    const doCasal = await lerTransacao(escolhido);
+    expect(doCasal.category_id).toBe(categoriaDoLar(lar, "outros"));
+    expect(doCasal.categorized_by).toBe(lar.memberId);
+  });
+
+  it("o tipo que o casal escolheu na compra vai como 'regra'; IOF da conta corrente não é tocado", async () => {
+    const lar = await criarLar();
+    await compraNoCartao(lar, {
+      descricao: "[TEST] VIAGEM",
+      spendType: "prazeres",
+      spendTypeSource: "escolhido",
+    });
+
+    const [noCartao, naConta] = await importar(lar, [
+      iof(lar, "IOF de volta de [TEST] Viagem", 1992, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Viagem", 1992, "2026-11-23", {
+        card_id: null,
+        account_id: lar.accountId,
+      }),
+    ]);
+
+    const linha = await lerTransacao(noCartao ?? "");
+    expect(linha.spend_type).toBe("prazeres");
+    expect(linha.spend_type_source).toBe("regra");
+    expect((await lerTransacao(naConta ?? "")).category_id).toBeNull();
+  });
+});
+
 describe("custo do pipeline e da gravação", () => {
   it("pipeline com 100 transações: no máximo 3 chamadas ao D1, e nenhum comando com mais de 100 parâmetros", async () => {
     const lar = await criarLar();
@@ -429,28 +577,31 @@ describe("custo do pipeline e da gravação", () => {
     await inserirAlvos(lar, "a1-c", 50, "compra", "PAG*JOSEDASILVA", null, null);
     await inserirAlvos(lar, "a1-p", 50, "pix", "[TEST] Pix", "[TEST] Maria", "***.456.789-**");
     await inserirOutrasLinhas(lar, "o1-", 100);
+    await inserirIofs(lar, "a1-i");
     const pequeno = newMeter();
     await processNewTransactions(
       createDb(env.DB, pequeno),
       lar.householdId,
-      await idsComPrefixos(["a1-c", "a1-p"]),
+      await idsComPrefixos(["a1-c", "a1-p", "a1-i"]),
       AGORA,
     );
 
     await inserirOutrasLinhas(lar, "o2-", 4800);
     await inserirAlvos(lar, "a2-c", 50, "compra", "PAG*JOSEDASILVA", null, null);
     await inserirAlvos(lar, "a2-p", 50, "pix", "[TEST] Pix", "[TEST] Maria", "***.456.789-**");
+    await inserirIofs(lar, "a2-i");
     const grande = newMeter();
     await processNewTransactions(
       createDb(env.DB, grande),
       lar.householdId,
-      await idsComPrefixos(["a2-c", "a2-p"]),
+      await idsComPrefixos(["a2-c", "a2-p", "a2-i"]),
       AGORA,
     );
 
     // TASK-0802: a herança do tipo (apply.ts) lê a categoria da compra com regra: cerca de 3 linhas a mais por
     // transação (medido: 900 → 1.200 para 100). O que o teste prova é a estabilidade entre lares, abaixo.
-    expect(pequeno.rowsRead).toBeLessThanOrEqual(12 * 100);
+    // TASK-0216: cada IOF lê a janela do cartão (medido: 1.229 com os 2 IOFs), até 20 linhas cada.
+    expect(pequeno.rowsRead).toBeLessThanOrEqual(12 * 100 + 20 * 2);
     expect(grande.rowsRead).toBeGreaterThanOrEqual(pequeno.rowsRead * 0.95);
     expect(grande.rowsRead).toBeLessThanOrEqual(pequeno.rowsRead * 1.05);
   });
@@ -465,6 +616,26 @@ async function idsComPrefixos(prefixos: string[]): Promise<string[]> {
     ids.push(...r.results.map((l) => l.id));
   }
   return ids;
+}
+
+// Dois IOFs de cartão (TASK-0216) longe das outras linhas: a ligação lê só a janela do cartão, não o lar.
+async function inserirIofs(lar: Lar, prefixo: string): Promise<void> {
+  await inserirTransacao(lar, {
+    id: `${prefixo}1`,
+    na: "cartao",
+    movement: "compra",
+    amountCents: -75,
+    descricao: "IOF de compra internacional",
+    localDate: "2026-12-20",
+  });
+  await inserirTransacao(lar, {
+    id: `${prefixo}2`,
+    na: "cartao",
+    movement: "estorno",
+    amountCents: 75,
+    descricao: "IOF de volta de [TEST] Nuvem",
+    localDate: "2026-12-19",
+  });
 }
 
 async function inserirAlvos(

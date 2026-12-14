@@ -124,6 +124,9 @@ describe("textoDaCategoria", () => {
     expect(textoDaCategoria(com({ category: categoria, categorizedBy: "regra" })).sub).toBe(
       "Automática: vocês já confirmaram antes. Toque para trocar",
     );
+    expect(textoDaCategoria(com({ category: categoria, categorizedBy: "iof" })).sub).toBe(
+      "Automática: a mesma da compra que gerou o IOF. Toque para trocar",
+    );
     expect(textoDaCategoria(com({ category: categoria, categorizedBy: "ia" })).sub).toBe(
       "Sugerida pela IA no histórico, sem conferência. Toque para trocar",
     );

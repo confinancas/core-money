@@ -261,7 +261,10 @@ export function estaProtegida(linha: LinhaClassificavel): boolean {
   return (
     linha.hidden === 1 ||
     linha.movement_locked === 1 ||
-    (linha.categorized_by !== null && linha.categorized_by !== "regra" && linha.categorized_by !== "ia")
+    (linha.categorized_by !== null &&
+      linha.categorized_by !== "regra" &&
+      linha.categorized_by !== "ia" &&
+      linha.categorized_by !== "iof")
   );
 }
 

@@ -349,6 +349,51 @@ export function applyAiSuggestionStmt(
     .bind(entrada.now, entrada.transactionId, entrada.householdId);
 }
 
+// IOF da compra (TASK-0216): o IOF de uma compra no cartão leva a categoria e o tipo da compra que o gerou, porque é
+// parte do custo dela. A compra é a do mesmo cartão, de 5 dias antes a 2 depois, já com categoria. Ordem de preferência:
+// o nome no próprio IOF ("IOF de volta de X", 'IOF de "X"'), o par "IOF de volta de X" com o mesmo valor (o Nubank cobra
+// "IOF de compra internacional" sem nome e devolve com nome) e, por fim, só para IOF sem nome, o valor (3,5% da compra,
+// com 1 centavo de folga: com 2, um IOF pequeno casava compra nacional).
+// Só grava IOF sem categoria ou com a de uma regra: a escolha do casal fica. Roda depois das regras no lote do pipeline,
+// então a compra que uma regra categorizou no mesmo lote já serve.
+// shortcut: a alíquota de 3,5% é a de 2025 em diante; se mudar, o casamento pelo valor deixa de achar a compra (o nome e o
+// par continuam). A compra categorizada depois (pela fila) não leva o IOF junto; o IOF fica na fila, como antes.
+const NOME_DO_IOF = `t.establishment_key IN ('IOF DE VOLTA DE ' || c.establishment_key, 'IOF DE "' || c.establishment_key || '"')`;
+const PAR_DO_IOF = `EXISTS (SELECT 1 FROM transactions AS v WHERE v.card_id = t.card_id AND v.household_id = t.household_id
+      AND v.local_date BETWEEN date(t.local_date, '-3 days') AND date(t.local_date, '+3 days')
+      AND v.amount_cents = -t.amount_cents AND v.removed_at IS NULL
+      AND v.establishment_key = 'IOF DE VOLTA DE ' || c.establishment_key)`;
+const VALOR_DO_IOF = `t.establishment_key NOT LIKE 'IOF DE VOLTA DE %' AND t.establishment_key NOT LIKE 'IOF DE "%'
+      AND abs(abs(c.amount_cents) * 0.035 - abs(t.amount_cents)) <= 1`;
+const ORDEM_DO_IOF = `CASE WHEN ${NOME_DO_IOF} THEN 0 WHEN ${PAR_DO_IOF} THEN 1 WHEN ${VALOR_DO_IOF} THEN 2 ELSE 9 END`;
+const COMPRA_DO_IOF = `(SELECT c.id FROM transactions AS c
+    WHERE c.card_id = t.card_id AND c.household_id = t.household_id
+      AND c.local_date BETWEEN date(t.local_date, '-5 days') AND date(t.local_date, '+2 days')
+      AND c.movement = 'compra' AND c.removed_at IS NULL AND c.category_id IS NOT NULL
+      AND c.establishment_key NOT LIKE 'IOF %' AND ${ORDEM_DO_IOF} < 9
+    ORDER BY ${ORDEM_DO_IOF}, abs(julianday(c.local_date) - julianday(t.local_date)), c.id LIMIT 1)`;
+
+export function ligarIofsACompraStmt(
+  db: Db,
+  entrada: { householdId: string; transactionIds: readonly string[]; now: string },
+): D1PreparedStatement {
+  return db.$client
+    .prepare(
+      `UPDATE transactions AS t SET category_id = p.category_id,
+          spend_type = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type ELSE p.spend_type END,
+          spend_type_source = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type_source
+            WHEN p.spend_type_source IN ('escolhido', 'regra') THEN 'regra' ELSE p.spend_type_source END,
+          categorized_at = ?, categorized_by = 'iof', rule_id = NULL
+        FROM transactions AS p
+        WHERE t.id IN (SELECT x.id FROM json_each(?) AS j CROSS JOIN transactions AS x ON x.id = j.value AND x.household_id = ?)
+          AND t.card_id IS NOT NULL
+          AND t.removed_at IS NULL AND t.establishment_key LIKE 'IOF %'
+          AND (t.category_id IS NULL OR t.categorized_by = 'regra')
+          AND p.id = ${COMPRA_DO_IOF}`,
+    )
+    .bind(entrada.now, JSON.stringify(entrada.transactionIds), entrada.householdId);
+}
+
 // ── Fila Para categorizar (TASK-0304) ─────────────────────────────────────────────────────────────────────────────
 // Aceitar, desfazer e aprender com a confirmação. Tudo grava pelas instruções deste arquivo. A confirmação vira regra
 // de estabelecimento (compra, estorno, débito, boleto) ou de destinatário (Pix e TED enviados), sem movimento e sem

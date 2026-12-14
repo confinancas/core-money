@@ -181,7 +181,7 @@ describe("GET /api/transactions/:id", () => {
     expect(deUma.installment).toBeNull();
   });
 
-  it("quem categorizou sai como pessoa, regra ou IA, sem o id do membro; a sugestão traz a confiança", async () => {
+  it("quem categorizou sai como pessoa, regra, IA ou IOF, sem o id do membro; a sugestão traz a confiança", async () => {
     const lar = await criarLar();
     const categoria = categoriaDoLar(lar, "mercado");
     const deRegra = await compraNoCartao(lar, {
@@ -190,6 +190,7 @@ describe("GET /api/transactions/:id", () => {
       aiCategoryId: categoria,
     });
     const deIa = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: "ia" });
+    const deIof = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: "iof" });
     const dePessoa = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: lar.memberId });
     await env.DB.prepare("UPDATE transactions SET ai_confidence = 'pouca' WHERE id = ?").bind(deRegra).run();
 
@@ -201,6 +202,9 @@ describe("GET /api/transactions/:id", () => {
     expect(
       ((await (await obter(appDoLar(lar), deIa)).json()) as { categorizedBy: string }).categorizedBy,
     ).toBe("ia");
+    expect(
+      ((await (await obter(appDoLar(lar), deIof)).json()) as { categorizedBy: string }).categorizedBy,
+    ).toBe("iof");
     const pessoa = (await (await obter(appDoLar(lar), dePessoa)).json()) as Record<string, unknown>;
     expect(pessoa.categorizedBy).toBe("pessoa");
     expect(JSON.stringify(pessoa)).not.toContain(lar.memberId);
