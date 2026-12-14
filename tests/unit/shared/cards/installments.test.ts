@@ -3,6 +3,7 @@ import {
   billsWindow,
   type LinhaParcelada,
   projectFutureBills,
+  ultimasDeCadaSerie,
 } from "../../../../src/shared/cards/installments";
 
 // Ciclo de teste: a chave é o mês do fechamento (o calendário de verdade fica a cargo de quem chama).
@@ -117,5 +118,30 @@ describe("billsWindow", () => {
 
   it("série vazia: cinco posições vazias", () => {
     expect(billsWindow([], 0)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe("ultimasDeCadaSerie (TASK-0215)", () => {
+  const l = (closesOn: string, installmentNumber: number, key = "[TEST] Loja", installmentTotal = 10) => ({
+    closesOn,
+    installmentNumber,
+    installmentTotal,
+    key,
+  });
+
+  it("fica com a última aparição de cada compra; a que parou fica onde parou", () => {
+    const segue = [l("2026-11-09", 3), l("2026-12-09", 4)];
+    const parou = l("2026-11-09", 7, "[TEST] Antiga", 24);
+    expect(ultimasDeCadaSerie([...segue, parou])).toEqual([segue[1], parou]);
+  });
+
+  it("folga de um mês: fechamento na virada não vira outra compra", () => {
+    // Real em 31/01 e a seguinte em 01/03: a parcela 2 em janeiro e a 3 em março parecem começar em meses vizinhos.
+    expect(ultimasDeCadaSerie([l("2027-01-31", 2), l("2027-03-01", 3)])).toEqual([l("2027-03-01", 3)]);
+  });
+
+  it("duas compras iguais na mesma fatura ficam as duas; outro total é outra compra", () => {
+    const linhas = [l("2026-12-09", 4), l("2026-12-09", 4), l("2026-11-09", 3, "[TEST] Loja", 12)];
+    expect(ultimasDeCadaSerie(linhas)).toEqual(linhas);
   });
 });

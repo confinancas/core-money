@@ -89,3 +89,27 @@ export function projectFutureBills(
 export function billsWindow<T>(bills: readonly T[], selected: number): (T | null)[] {
   return [-2, -1, 0, 1, 2].map((deslocamento) => bills[selected + deslocamento] ?? null);
 }
+
+// Índice do mês de uma data AAAA-MM-DD, para contar meses entre fechamentos.
+export const indiceDoMes = (data: string): number => Number(data.slice(0, 4)) * 12 + Number(data.slice(5, 7));
+
+// A última fatura onde cada compra parcelada apareceu. Uma compra é a chave, o total de parcelas e o mês da parcela 1
+// (o mês do fechamento menos o número da parcela), com folga de um mês: fechamento na virada do mês, ou parcela que
+// caiu na fatura vizinha, não vira outra compra (na dúvida, subconta, e não conta duas vezes). O Pluggy pode mandar a
+// parcela de uma compra antiga só em algumas faturas: a série que parou numa fatura projeta dali. Duas compras iguais
+// na mesma fatura ficam as duas.
+export function ultimasDeCadaSerie<
+  T extends { closesOn: string; installmentNumber: number; installmentTotal: number; key: string },
+>(linhas: readonly T[]): T[] {
+  const inicio = (l: T) => indiceDoMes(l.closesOn) - l.installmentNumber;
+  return linhas.filter(
+    (l) =>
+      !linhas.some(
+        (m) =>
+          m.key === l.key &&
+          m.installmentTotal === l.installmentTotal &&
+          m.closesOn > l.closesOn &&
+          Math.abs(inicio(m) - inicio(l)) <= 1,
+      ),
+  );
+}

@@ -6,8 +6,10 @@ import {
   chaveDaParcela,
   type FaturaProjetada,
   type ItemDeParcela,
+  indiceDoMes,
   type LinhaParcelada,
   projectFutureBills,
+  ultimasDeCadaSerie,
 } from "../../shared/cards/installments";
 import { mesDaFatura } from "../../shared/cards/mes-da-fatura";
 import {
@@ -72,6 +74,9 @@ export type ParcelaMandada = {
   amountCents: number;
 };
 
+// Uma linha parcelada de uma fatura da janela (da última real até a aberta), com o fechamento dela.
+export type ParcelaDaBase = LinhaParcelada & { closesOn: string; key: string };
+
 export type ValoresDaFatura = { totalCents: number; spentCents: number; advancedCents: number };
 
 // Partes de uma fatura lidas no SQL: total do banco (amount_cents), compras visíveis e ocultas (compra menos estorno),
@@ -110,12 +115,12 @@ export function valoresDaFatura(p: PartesDaFatura): ValoresDaFatura {
 
 // Monta a série de um cartão. faturas são as do banco (qualquer ordem; as "futura" gravadas pelo banco não viram
 // fatura: dão só o valor das parcelas que já mandaram). totaisPorFatura traz os valores de cada fatura (valoresDaFatura).
-// parcelasDaBase são as linhas parceladas da fatura base (a aberta; sem aberta, a última fechada), mandadas as parcelas
-// das futuras do banco, e cicloDe diz o ciclo de uma data de fechamento.
+// parcelasDaBase são as linhas parceladas da última fatura real em diante (até a aberta), mandadas as parcelas das
+// futuras do banco, e cicloDe diz o ciclo de uma data de fechamento.
 export function montarSerie(
   faturas: readonly FaturaDoBanco[],
   totaisPorFatura: ReadonlyMap<string, ValoresDaFatura>,
-  parcelasDaBase: readonly LinhaParcelada[],
+  parcelasDaBase: readonly ParcelaDaBase[],
   cicloDe: (data: string) => string,
   mandadas: readonly ParcelaMandada[] = [],
 ): SerieDoCartao {
@@ -140,12 +145,13 @@ export function montarSerie(
   const fechadasOuPagas = doBanco.filter((fatura) => fatura.status === "fechada" || fatura.status === "paga");
   const ultimaFechadaOuPaga = fechadasOuPagas[fechadasOuPagas.length - 1] ?? null;
   const base = aberta ?? ultimaFechadaOuPaga;
+  const paraProjetar = base ? seriesNaBase(base, doBanco, parcelasDaBase) : [];
 
   // O banco põe o resto da divisão numa parcela (em geral a primeira), e a projeção repete o valor da base: onde o banco
   // já mandou a parcela numa futura dele, vale o valor dele.
   const projetadas: FaturaProjetada[] = projectFutureBills(
     base ? { closesOn: base.closesOn, dueOn: base.dueOn } : null,
-    parcelasDaBase,
+    paraProjetar,
     cicloDe,
     porChave(mandadas),
   );
@@ -169,6 +175,41 @@ export function montarSerie(
     fechadaAPagar: fechadas[fechadas.length - 1] ?? null,
     futurasCents: futuras.reduce((soma, futura) => soma + futura.totalCents, 0),
   };
+}
+
+// Cada compra parcelada a partir da última fatura onde apareceu. A que parou antes da base (o Pluggy não mandou a
+// parcela, como a de compra antiga) põe as parcelas dos meses seguintes nas faturas sem total do banco (fechada
+// sintética e aberta) e chega à base com o número de parcela daquele mês, para a projeção seguir dali.
+function seriesNaBase(
+  base: FaturaDaSerie,
+  doBanco: readonly FaturaDaSerie[],
+  linhas: readonly ParcelaDaBase[],
+): LinhaParcelada[] {
+  const mesDaBase = indiceDoMes(base.closesOn);
+  const semTotalDoBanco = new Map(
+    doBanco
+      .filter((f) => f.status === "aberta" || (f.billId?.startsWith("sint:") ?? false))
+      .map((f) => [indiceDoMes(f.closesOn), f]),
+  );
+  const naBase: LinhaParcelada[] = [];
+  for (const linha of ultimasDeCadaSerie(linhas)) {
+    const mesDaLinha = indiceDoMes(linha.closesOn);
+    const atraso = mesDaBase - mesDaLinha;
+    if (atraso < 0) continue;
+    const valor = Math.abs(linha.amountCents);
+    for (
+      let j = 1;
+      j <= atraso && !linha.hidden && linha.installmentNumber + j <= linha.installmentTotal;
+      j++
+    ) {
+      const fatura = semTotalDoBanco.get(mesDaLinha + j);
+      if (!fatura) continue;
+      fatura.totalCents += valor;
+      fatura.spentCents += valor;
+    }
+    naBase.push({ ...linha, installmentNumber: linha.installmentNumber + atraso });
+  }
+  return naBase;
 }
 
 function porChave(mandadas: readonly ParcelaMandada[]): Map<string, number[]> {

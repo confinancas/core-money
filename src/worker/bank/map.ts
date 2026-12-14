@@ -113,7 +113,8 @@ export type BillRow = {
 };
 
 // Fatura sintética futura que a linha precisa. A gravação (ingestTransactions) cria a linha antes dos movimentos.
-export type FuturaRow = { id: string; card_id: string; closes_on: string };
+// Fatura sintética a criar: futura, ou fechada quando já fechou e a real ainda não chegou do banco.
+export type FuturaRow = { id: string; card_id: string; closes_on: string; status: "futura" | "fechada" };
 
 export type MappedTransaction = {
   external_id: string;
@@ -316,7 +317,7 @@ export function faturasDoCartao(cardId: string, aberta: BillRow | null, reais: B
   };
 }
 
-type Resolucao = { billId: string; closesOn: string; futura: boolean };
+type Resolucao = { billId: string; closesOn: string; criar: FuturaRow["status"] | null };
 
 // Dia de fechamento do cartão: o da aberta, ou o da fatura real mais recente.
 function diaDeFechamento(cartao: CardBillContext): number | null {
@@ -329,15 +330,23 @@ function diaDeFechamento(cartao: CardBillContext): number | null {
   return referencia === null ? null : Number(referencia.slice(8, 10));
 }
 
-// Um fechamento conhecido: real, aberta, futura (sintética) ou nenhuma (fechamento passado sem fatura real).
+// Um fechamento conhecido: real, aberta, futura (sintética), fechada sintética (já fechou depois da última real e o
+// banco ainda não mandou a real) ou nenhuma (fechamento passado sem fatura real, antes da última real).
 function daFechamento(closesOn: string, cartao: CardBillContext): Resolucao | null {
   const real = cartao.knownBills.find((fatura) => fatura.closes_on === closesOn);
-  if (real) return { billId: real.id, closesOn, futura: false };
+  if (real) return { billId: real.id, closesOn, criar: null };
   if (cartao.openClosesOn === closesOn) {
-    return { billId: sintetica(cartao.cardId, closesOn), closesOn, futura: false };
+    return { billId: sintetica(cartao.cardId, closesOn), closesOn, criar: null };
   }
-  if (cartao.openClosesOn !== null && closesOn < cartao.openClosesOn) return null;
-  return { billId: sintetica(cartao.cardId, closesOn), closesOn, futura: true };
+  if (cartao.openClosesOn !== null && closesOn < cartao.openClosesOn) {
+    const ultimaReal = cartao.knownBills.reduce<string | null>(
+      (maior, fatura) => (maior === null || fatura.closes_on > maior ? fatura.closes_on : maior),
+      null,
+    );
+    if (ultimaReal === null || closesOn < ultimaReal) return null;
+    return { billId: sintetica(cartao.cardId, closesOn), closesOn, criar: "fechada" };
+  }
+  return { billId: sintetica(cartao.cardId, closesOn), closesOn, criar: "futura" };
 }
 
 // Teto do fechamento conhecido (TASK-0204, R10): só vale se estiver a até 35 dias da compra. Mais longe, a compra vai para
@@ -366,7 +375,7 @@ function resolverFatura(tx: PluggyTransaction, cartao: CardBillContext): Resoluc
   const conhecida = tx.creditCardMetadata?.billId;
   if (conhecida) {
     const real = cartao.knownBills.find((fatura) => fatura.id === conhecida);
-    if (real) return { billId: real.id, closesOn: real.closes_on, futura: false };
+    if (real) return { billId: real.id, closesOn: real.closes_on, criar: null };
   }
   const dia = diaDeFechamento(cartao);
   const previsao = tx.creditCardMetadata?.billForecastDate;
@@ -496,8 +505,13 @@ export function mapTransaction(tx: PluggyTransaction, conta: ContaDaTransacao): 
     account_id: null,
     card_id: conta.cardId,
     bill_id: resolucao?.billId ?? null,
-    futura: resolucao?.futura
-      ? { id: resolucao.billId, card_id: conta.cardId, closes_on: resolucao.closesOn }
+    futura: resolucao?.criar
+      ? {
+          id: resolucao.billId,
+          card_id: conta.cardId,
+          closes_on: resolucao.closesOn,
+          status: resolucao.criar,
+        }
       : null,
     movement: mapMovement(tx, "CREDIT"),
     amount_cents: negativo(toCents(valorNaConta)),
