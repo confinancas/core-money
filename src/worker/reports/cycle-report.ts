@@ -30,7 +30,7 @@ const COLUNA_DO_PLANO = {
   prazeres: "pct_pleasures",
 } as const;
 
-const GASTOU_SQL = `(${CYCLE_OUTFLOW_SQL}) AND COALESCE(t.spend_type, 'prazeres') <> 'investimentos'`;
+export const GASTOU_SQL = `(${CYCLE_OUTFLOW_SQL}) AND COALESCE(t.spend_type, 'prazeres') <> 'investimentos'`;
 
 // Ciclos fechados do lar com ao menos uma transação que conta.
 const SQL_VALIDOS = `SELECT c.key AS key, c.starts_on AS starts_on, c.ends_on AS ends_on, c.recurring_cents AS recurring_cents

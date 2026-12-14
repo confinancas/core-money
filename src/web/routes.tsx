@@ -28,6 +28,7 @@ import { DocumentoIA } from "./screens/configuracoes/documento-ia/DocumentoIA";
 import { Regras } from "./screens/configuracoes/regras/Regras";
 import { TiposGasto } from "./screens/configuracoes/TiposGasto";
 import { Pagamentos } from "./screens/contas/Pagamentos";
+import { Gastos } from "./screens/Gastos";
 import { Inicio } from "./screens/Inicio";
 import { Login } from "./screens/Login";
 import { NotificacoesPage } from "./screens/notificacoes/NotificacoesPage";
@@ -115,6 +116,13 @@ export const ROTAS: RotaDaTabela[] = [
   },
   { path: "/renda/fixa", frame: "detail", tab: "renda", title: "Renda fixa", element: <RendaFixa /> },
 
+  {
+    path: "/gastos/:cycleKey?",
+    frame: "detail",
+    tab: "relatorio",
+    title: "Gastos",
+    element: <Gastos />,
+  },
   {
     path: "/pix-do-mes/:cycleKey?",
     frame: "detail",

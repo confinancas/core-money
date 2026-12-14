@@ -1,0 +1,234 @@
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { CARTAO_CONTA, type Gastos as Resposta } from "../../shared/api/reports";
+import { todayInSaoPaulo } from "../../shared/cycle";
+import { SPEND_TYPES } from "../../shared/spend-types";
+import { fetchGastos } from "../api/reports";
+import { IconeSetaDireita } from "../components/icons";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
+import { GreenTop } from "../components/ui/green-top";
+import { Money } from "../components/ui/money";
+import { SkeletonCard } from "../components/ui/skeleton";
+import { SpendTypeDot } from "../components/ui/spend-type";
+import { TopIconButton } from "../components/ui/top-icon-button";
+import { ApiError } from "../lib/api";
+import {
+  buscaCom,
+  detalheDoGasto,
+  type Filtros,
+  filtrosDaBusca,
+  periodoDosGastos,
+  rotuloDaCategoria,
+  temFiltro,
+  textoDaQuantidade,
+} from "./gastos/view-model";
+import { tituloDoMes } from "./relatorio/view-model";
+
+type Estado =
+  | { tipo: "carregando" }
+  | { tipo: "erro" }
+  | { tipo: "vazio" }
+  | { tipo: "pronto"; gastos: Resposta };
+
+const TIPOS = SPEND_TYPES.filter((t) => t.id !== "investimentos");
+
+// Gastos (TASK-0217): tudo o que saiu no ciclo (cartões, Pix, boleto, débito), com filtros de tipo, categoria e cartão
+// na URL, e as setas para o mês anterior e o próximo. Os filtros seguem na troca de mês.
+export function Gastos() {
+  const { cycleKey = "atual" } = useParams();
+  const [busca] = useSearchParams();
+  const localizacao = useLocation();
+  const navegar = useNavigate();
+  const filtros = filtrosDaBusca(busca);
+  const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
+  const { tipo, categoria, cartao } = filtros;
+
+  const carregar = useCallback(async () => {
+    setEstado({ tipo: "carregando" });
+    try {
+      setEstado({ tipo: "pronto", gastos: await fetchGastos(cycleKey, { tipo, categoria, cartao }) });
+    } catch (erro) {
+      setEstado(
+        erro instanceof ApiError && erro.code === "ciclo_indisponivel" ? { tipo: "vazio" } : { tipo: "erro" },
+      );
+    }
+  }, [cycleKey, tipo, categoria, cartao]);
+
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const g = estado.tipo === "pronto" ? estado.gastos : null;
+  // Troca de mês e de filtro substituem a entrada: a seta de voltar leva a quem abriu a tela.
+  const irPara = (chave: string, novaBusca: string) =>
+    navegar(`/gastos/${chave}${novaBusca}`, { replace: true });
+  const mudarFiltro = (chave: keyof Filtros, valor: string | null) =>
+    irPara(g?.cycle.key ?? cycleKey, buscaCom(filtros, chave, valor));
+  const temHistorico = localizacao.key !== "default";
+
+  let corpo: ReactNode;
+  if (estado.tipo === "carregando") {
+    corpo = (
+      <div className="flex flex-col gap-4">
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    );
+  } else if (estado.tipo === "erro") {
+    corpo = <ErrorState title="Não deu para carregar os gastos." onRetry={() => void carregar()} />;
+  } else if (estado.tipo === "vazio") {
+    corpo = <EmptyState title="Não há gastos para mostrar neste mês." />;
+  } else {
+    corpo = (
+      <div className="grid items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <PainelDeFiltros
+          gastos={estado.gastos}
+          filtros={filtros}
+          aoMudar={mudarFiltro}
+          aoLimpar={() => irPara(estado.gastos.cycle.key, "")}
+        />
+        <Lista gastos={estado.gastos} />
+      </div>
+    );
+  }
+
+  return (
+    <section className="flex min-h-dvh flex-col bg-bg">
+      <GreenTop
+        variant="detail"
+        title={g ? `Gastos de ${tituloDoMes(g.cycle.key, Number(todayInSaoPaulo().slice(0, 4)))}` : "Gastos"}
+        subtitle={g ? periodoDosGastos(g.cycle) : undefined}
+        back={{ to: "/relatorio", label: "Voltar", aoClicar: temHistorico ? () => navegar(-1) : undefined }}
+        overlap
+      >
+        <div className="mt-3 flex items-center justify-between gap-3 desktop:mx-auto desktop:max-w-[760px]">
+          <TopIconButton
+            label="Mês anterior"
+            icon={
+              <span className="inline-flex rotate-180">
+                <IconeSetaDireita />
+              </span>
+            }
+            disabled={!g?.prevCycleKey}
+            onClick={() => g?.prevCycleKey && irPara(g.prevCycleKey, localizacao.search)}
+          />
+          <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-white/82">
+            Gastos do mês
+          </span>
+          <TopIconButton
+            label="Próximo mês"
+            icon={<IconeSetaDireita />}
+            disabled={!g?.nextCycleKey}
+            onClick={() => g?.nextCycleKey && irPara(g.nextCycleKey, localizacao.search)}
+          />
+        </div>
+      </GreenTop>
+      <div className="relative z-10 mx-auto -mt-11 w-full max-w-[1120px] px-4 pb-8 tablet:px-6">{corpo}</div>
+    </section>
+  );
+}
+
+function Seletor({
+  rotulo,
+  valor,
+  aoMudar,
+  children,
+}: {
+  rotulo: string;
+  valor: string | null;
+  aoMudar: (valor: string | null) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[12px] font-bold text-ink-2">
+      {rotulo}
+      <select
+        value={valor ?? ""}
+        onChange={(evento) => aoMudar(evento.target.value || null)}
+        className="h-11 rounded-xl border-[1.5px] border-chip-border bg-card px-3 text-[14px] font-bold text-ink"
+      >
+        <option value="">Todos</option>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+function PainelDeFiltros({
+  gastos,
+  filtros,
+  aoMudar,
+  aoLimpar,
+}: {
+  gastos: Resposta;
+  filtros: Filtros;
+  aoMudar: (chave: keyof Filtros, valor: string | null) => void;
+  aoLimpar: () => void;
+}) {
+  return (
+    <Card className="flex flex-col gap-3">
+      <div>
+        <p className="text-[12px] font-bold text-ink-2">Total · {textoDaQuantidade(gastos.count)}</p>
+        <p className="text-[24px] font-extrabold text-ink">
+          <Money cents={gastos.totalCents} />
+        </p>
+      </div>
+      <Seletor rotulo="Tipo de gasto" valor={filtros.tipo} aoMudar={(v) => aoMudar("tipo", v)}>
+        {TIPOS.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+      </Seletor>
+      <Seletor rotulo="Categoria" valor={filtros.categoria} aoMudar={(v) => aoMudar("categoria", v)}>
+        {gastos.options.categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {rotuloDaCategoria(c)}
+          </option>
+        ))}
+      </Seletor>
+      <Seletor rotulo="Cartão ou conta" valor={filtros.cartao} aoMudar={(v) => aoMudar("cartao", v)}>
+        {gastos.options.cards.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.label}
+          </option>
+        ))}
+        <option value={CARTAO_CONTA}>Conta (Pix, boleto, débito)</option>
+      </Seletor>
+      {temFiltro(filtros) && (
+        <Button variant="secondary" onClick={aoLimpar}>
+          Ver todos os gastos
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+function Lista({ gastos }: { gastos: Resposta }) {
+  if (gastos.items.length === 0) return <EmptyState title="Nenhum gasto com estes filtros neste mês." />;
+  return (
+    <Card className="flex flex-col gap-1">
+      <h2 className="pb-1 text-[16px] font-extrabold text-ink">Do mais recente ao mais antigo</h2>
+      <ul className="flex flex-col">
+        {gastos.items.map((item) => (
+          <li key={item.id} className="border-b border-divider text-ink last:border-b-0">
+            <Link
+              to={item.detailPath}
+              className="flex min-h-11 items-center gap-3 py-2 text-inherit no-underline"
+            >
+              <SpendTypeDot type={item.spendType} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[14px] font-bold">{item.name}</span>
+                <span className="truncate text-[12px] text-ink-2">{detalheDoGasto(item)}</span>
+              </span>
+              <Money cents={-item.amountCents} className="shrink-0 text-[14px] font-extrabold" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

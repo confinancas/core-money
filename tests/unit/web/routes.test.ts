@@ -24,6 +24,7 @@ const CONVENCAO: [string, Frame, Aba | undefined, string][] = [
   ["/compras/:transactionId", "detail", "cartoes", "Compra"],
   ["/pix-recebido/:transactionId", "detail", "renda", "Pix recebido"],
   ["/renda/fixa", "detail", "renda", "Renda fixa"],
+  ["/gastos/:cycleKey?", "detail", "relatorio", "Gastos"],
   ["/pix-do-mes/:cycleKey?", "detail", "relatorio", "Pix do mês"],
   ["/configuracoes/bancos/:bankItemId", "detail", "configuracoes", "Banco conectado"],
   ["/configuracoes/categorias", "detail", "configuracoes", "Categorias"],

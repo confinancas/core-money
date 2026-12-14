@@ -39,7 +39,7 @@ export function rotuloDaData(dataLocal: string, hoje: string): string {
   return `${dia}/${mes}`;
 }
 
-const ROTULO_DO_MOVIMENTO: Record<string, string> = {
+export const ROTULO_DO_MOVIMENTO: Record<string, string> = {
   pix_enviado: "Pix",
   ted_enviada: "TED",
   pix_recebido: "Pix recebido",

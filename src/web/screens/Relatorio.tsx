@@ -125,7 +125,13 @@ export function Relatorio() {
     const blocos: Record<string, ReactNode> = {
       totais: <TotalsCard totais={totaisDoModelo(rel.totals)} />,
       resumo: rel.aiSummary ? <SummaryCard texto={rel.aiSummary.text} /> : null,
-      tipos: <SpendTypesCard tipos={rel.spendTypes} textoDaIa={rel.aiSummary?.typesText ?? null} />,
+      tipos: (
+        <SpendTypesCard
+          tipos={rel.spendTypes}
+          cycleKey={rel.cycle.key}
+          textoDaIa={rel.aiSummary?.typesText ?? null}
+        />
+      ),
       contas: rel.fixedBills ? <FixedBillsCard contas={rel.fixedBills} /> : null,
       canais: <ChannelsCard canais={rel.channels} topPix={rel.topPix} cycleKey={rel.cycle.key} />,
       comparativo:
