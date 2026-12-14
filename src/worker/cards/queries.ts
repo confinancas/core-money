@@ -54,13 +54,13 @@ const sqlFaturas = (
   FROM bills AS b WHERE b.card_id IN ${escopo.sql} ORDER BY b.card_id, b.closes_on`;
 
 // Partes de cada fatura para valoresDaFatura (montagem.ts): compras visíveis e ocultas (o estorno abate), o total do
-// banco da fatura anterior real (futura fora) e os créditos no cartão entre o fechamento anterior e o dela, pela data:
+// banco da fatura anterior real (futura fora) e os pagamentos no cartão (cashback fora) entre os dois fechamentos, pela data:
 // cada banco pendura o pagamento numa fatura diferente. No dia do fechamento, o crédito do valor exato da fatura é o
 // pagamento dela, feito depois de fechar (vai para o ciclo seguinte); outro crédito nesse dia é antecipação.
 const sqlTotais = (escopo: Escopo) => `SELECT b.id AS bill_id, b.status AS status, b.amount_cents AS banco,
     COALESCE(s.itens, 0) AS itens, COALESCE(s.ocultas, 0) AS ocultas, f.ant_valor AS saldo_anterior,
     (SELECT COALESCE(SUM(p.amount_cents), 0) FROM transactions AS p
-      WHERE p.card_id = b.card_id AND p.removed_at IS NULL AND p.movement NOT IN ('compra', 'estorno')
+      WHERE p.card_id = b.card_id AND p.removed_at IS NULL AND p.movement IN ('pagamento_fatura', 'pix_recebido')
         AND p.amount_cents > 0 AND ((p.local_date > f.ant_fecha AND p.local_date < b.closes_on)
           OR (p.local_date = b.closes_on AND p.amount_cents IS NOT b.amount_cents)
           OR (p.local_date = f.ant_fecha AND p.amount_cents = f.ant_valor))) AS pagos

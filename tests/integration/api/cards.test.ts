@@ -756,6 +756,15 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     await credito("pg2", "2026-03-10", 108_291);
     // Crédito no dia do fechamento de abril com outro valor: antecipação de abril.
     await credito("ant", "2026-04-10", 5_000);
+    // Cashback não é pagamento: não vira antecipado.
+    await inserirCompra({
+      id: "cb",
+      cartaoId: cartao,
+      faturaId: null,
+      data: "2026-04-01",
+      valorCentavos: 3_000,
+      movimento: "outro",
+    });
     const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
     expect(detalhe.bills.map((b) => [b.billId, b.spentCents, b.advancedCents])).toEqual([
       ["n1", 112_888, 0],
