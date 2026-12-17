@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeaturesProvider } from "../../../src/web/app/features";
 import { ParaCategorizar } from "../../../src/web/screens/para-categorizar/ParaCategorizar";
@@ -152,6 +152,34 @@ describe("aba na URL (TASK-0218)", () => {
     await screen.findByText("Pix para JOAO P SILVA");
     expect(screen.getByRole("radio", { name: /^Pix/ }).getAttribute("aria-checked")).toBe("true");
     expect(acoes.fetchQueue).toHaveBeenLastCalledWith("pix", undefined);
+  });
+
+  it("trocar de aba não empilha histórico: do item, voltar reabre a aba; de novo, sai da fila", async () => {
+    acoes.fetchQueue.mockResolvedValue(resposta([LINHA_PIX]));
+    const roteador = createMemoryRouter(
+      [
+        { path: "/inicio", element: <p>[TEST] Início</p> },
+        { path: "/para-categorizar", element: <ParaCategorizar /> },
+        { path: "/pix/:id", element: <p>[TEST] Pix</p> },
+      ],
+      { initialEntries: ["/inicio", "/para-categorizar"], initialIndex: 1 },
+    );
+    render(
+      <FeaturesProvider valores={{ ia: true, assistente: false, voz: false }}>
+        <RouterProvider router={roteador} />
+      </FeaturesProvider>,
+    );
+    const usuario = userEvent.setup();
+    await screen.findByText("Pix para JOAO P SILVA");
+    await usuario.click(screen.getByRole("radio", { name: /^Cartão/ }));
+    await usuario.click(screen.getByRole("radio", { name: /^Pix/ }));
+    await usuario.click(await screen.findByRole("link", { name: /JOAO P SILVA/ }));
+    await screen.findByText("[TEST] Pix");
+    await act(() => roteador.navigate(-1));
+    expect(roteador.state.location.search).toBe("?filtro=pix");
+    expect((await screen.findByRole("radio", { name: /^Pix/ })).getAttribute("aria-checked")).toBe("true");
+    await act(() => roteador.navigate(-1));
+    expect(roteador.state.location.pathname).toBe("/inicio");
   });
 });
 
