@@ -163,6 +163,12 @@ test("lista: cartão com a fatura aberta, o limite usado e os balões do topo", 
   // Balões: faturas abertas (631,00) e parcelas futuras (1.132,20, com as parcelas da aberta).
   await expect(page.getByText("Faturas abertas")).toBeVisible();
   await expect(page.getByRole("img", { name: "1.132,20" })).toBeVisible();
+  // Os balões ficam dentro da faixa verde, com folga embaixo (TASK-0224).
+  const folga = await page.getByRole("img", { name: "1.132,20" }).evaluate((valor) => {
+    const faixa = valor.closest("header")?.getBoundingClientRect().bottom ?? 0;
+    return faixa - (valor.closest("div")?.getBoundingClientRect().bottom ?? 0);
+  });
+  expect(folga).toBeGreaterThanOrEqual(20);
 
   await alvoDeToque44(cartao);
   const largura = info.project.use.viewport?.width ?? 390;

@@ -61,7 +61,7 @@ export function PixDoMes() {
   } else {
     corpo = (
       <div
-        className="grid items-start gap-4"
+        className="grid grid-cols-1 items-start gap-4"
         style={largura === "celular" ? undefined : { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)" }}
       >
         <Totais pix={estado.pix} />

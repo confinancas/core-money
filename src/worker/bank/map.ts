@@ -268,7 +268,7 @@ export function openBillFromCard(conta: PluggyAccount): BillRow | null {
 // próximo fechamento no mesmo dia depois dela, a partir de hoje, e o vencimento com a mesma distância em meses. Sem ela, a
 // fatura do ciclo corrente ficava "futura" e o topo do cartão sem aberta. Sem fatura real, null.
 export function estimatedOpenBill(
-  conta: PluggyAccount,
+  conta: Pick<PluggyAccount, "id" | "balance">,
   ultimaReal: { closes_on: string; due_on: string | null } | null,
   hoje: string,
 ): BillRow | null {

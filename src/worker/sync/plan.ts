@@ -34,6 +34,8 @@ export type SyncAccount = {
   kind: "BANK" | "CREDIT";
   windows: SyncWindow[];
   gapDays?: number;
+  // Saldo do cartão: o valor da aberta estimada, quando a fase das faturas é que a estima.
+  balance?: number;
   aberta?: {
     id: string;
     closes_on: string;

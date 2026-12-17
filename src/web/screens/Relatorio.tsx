@@ -160,7 +160,7 @@ export function Relatorio() {
           : [["totais", "resumo", "tipos", "contas", "canais", "comparativo", "cartoes", "revisar"]];
     corpo = (
       <div
-        className="grid items-start gap-4"
+        className="grid grid-cols-1 items-start gap-4"
         style={{ gridTemplateColumns: `repeat(${colunas.length}, minmax(0, 1fr))` }}
       >
         {colunas.map((chaves) => (

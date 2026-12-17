@@ -256,6 +256,7 @@ async function faseInicio(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncCu
         ? dailyWindows("CREDIT", ultimaSincronizacao, hoje)
         : [...historyWindows(hoje, MESES), futureWindow(hoje)],
       gapDays,
+      balance: conta.balance,
       aberta: aberta ? { ...aberta, status: "aberta", paid_on: null } : null,
     };
   });
@@ -306,10 +307,21 @@ async function faseFaturas(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncC
   }
   const { upsertBillsStmts } = await gravacao();
   const comandos: D1PreparedStatement[] = [];
+  const hoje = todayInSaoPaulo(dep.agora);
+  const abertas = new Map<string, SyncAccount["aberta"]>();
   for (const cartao of daFatia) {
     const faturas = await client.listBills(cartao.id);
     const reais: BillRow[] = faturas.map((fatura) => mapBill(fatura, cartao.gapDays ?? 7));
-    comandos.push(...upsertBillsStmts(db, { id: cartao.id }, reais, cartao.aberta ?? null));
+    let aberta = cartao.aberta ?? null;
+    if (!aberta) {
+      // Banco recém-conectado: a fase inicio ainda não conhecia fatura real, e a aberta só se estima a partir de uma.
+      // Cursor de antes da TASK-0224 não traz o saldo: fica zero, e a sincronização seguinte o grava.
+      const ultimaReal = [...reais].sort((a, b) => a.closes_on.localeCompare(b.closes_on)).at(-1) ?? null;
+      const estimada = estimatedOpenBill({ id: cartao.id, balance: cartao.balance ?? 0 }, ultimaReal, hoje);
+      aberta = estimada && { ...estimada, status: "aberta", paid_on: null };
+    }
+    abertas.set(cartao.id, aberta);
+    comandos.push(...upsertBillsStmts(db, { id: cartao.id }, reais, aberta));
   }
   if (comandos.length > 0) await db.$client.batch(comandos);
   // Depois das faturas: uma fatura real que absorve lançamentos muda a data deles, então o cartão inteiro é reavaliado
@@ -321,6 +333,9 @@ async function faseFaturas(db: Db, env: Env, run: LinhaDaExecucao, cursor: SyncC
   const fim = i >= contas.length;
   const proximo: SyncCursor = {
     ...cursor,
+    accounts: contas.map((conta) =>
+      abertas.has(conta.id) ? { ...conta, aberta: abertas.get(conta.id) } : conta,
+    ),
     seq: dep.seq + 1,
     phase: fim ? "transacoes" : "faturas",
     a: fim ? 0 : i,

@@ -140,9 +140,13 @@ export function montarSerie(
   estimaVencimentoDaAberta(doBanco);
 
   const aberta = doBanco.find((fatura) => fatura.status === "aberta") ?? null;
-  const fechadas = doBanco.filter((fatura) => fatura.status === "fechada");
-  // Sem aberta, a base é a última fechada ou paga (a spec: "a última fechada é a fechada ou a paga").
   const fechadasOuPagas = doBanco.filter((fatura) => fatura.status === "fechada" || fatura.status === "paga");
+  // A pagar: sem outra mais nova do banco, que já cobrou o que faltou (a mesma regra de payables/pending.ts).
+  const ultimaReal = fechadasOuPagas.filter((fatura) => !fatura.billId?.startsWith("sint:")).at(-1);
+  const fechadas = fechadasOuPagas.filter(
+    (fatura) => fatura.status === "fechada" && (!ultimaReal || fatura.closesOn >= ultimaReal.closesOn),
+  );
+  // Sem aberta, a base é a última fechada ou paga (a spec: "a última fechada é a fechada ou a paga").
   const ultimaFechadaOuPaga = fechadasOuPagas[fechadasOuPagas.length - 1] ?? null;
   const base = aberta ?? ultimaFechadaOuPaga;
   const paraProjetar = base ? seriesNaBase(base, doBanco, parcelasDaBase) : [];
