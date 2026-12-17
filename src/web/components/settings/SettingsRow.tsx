@@ -21,7 +21,8 @@ export function SettingsRow({ titulo, subtitulo, inicio, valor, para, aoAbrir }:
   const conteudo = (
     <>
       {inicio}
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      {/* wrap-anywhere: o e-mail é uma palavra só e passaria por trás do selo. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
         <span className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-ink">{titulo}</span>
         {subtitulo !== undefined && (
           <span className="text-[13px] leading-normal text-ink-2">{subtitulo}</span>
