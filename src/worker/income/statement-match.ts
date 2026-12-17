@@ -5,7 +5,11 @@ import { ensureCalendar } from "../cycle/calendar";
 import type { Db } from "../db/client";
 import { type Casamento, casamentosDoExtrato, casaRendaPeloExtrato } from "./casamento-puro";
 import { HORIZONTE_DE_DIAS } from "./fx-puro";
-import { addTransactionReceiptStmts, removeTransactionReceiptStmt } from "./receipts";
+import {
+  addTransactionReceiptStmts,
+  limpaClassificacaoDaIaStmts,
+  removeTransactionReceiptStmt,
+} from "./receipts";
 
 // Casamento de entradas com as rendas pelo texto do extrato (TASK-0902). Só rendas ativas em "automático" ou "em partes"
 // com texto. Casa quando o texto da renda aparece no texto do extrato (sem acento e sem caixa). Mais de uma casando: vence
@@ -43,13 +47,16 @@ const SQL_EXTRATO_DA_RENDA = `SELECT r.transaction_id AS transaction_id, r.cycle
   FROM fixed_income_receipts AS r
   JOIN transactions AS t ON t.id = r.transaction_id AND t.household_id = ?
   WHERE r.fixed_income_id = ? AND r.transaction_id IS NOT NULL AND r.confirmed_by = 'extrato'`;
-// Só o que pode mudar de renda: sem renda, ainda, na janela dos 13 ciclos (HORIZONTE_DE_DIAS).
+// Só o que pode mudar de renda, na janela dos 13 ciclos (HORIZONTE_DE_DIAS): o que ninguém classificou e o que a IA
+// classificou sozinha. O texto que o casal escreveu na renda vale mais que o palpite da IA (TASK-0222).
 // Movimentos de entrada, como a lista compartilhada da classificação (INCOME_CANDIDATE_MOVEMENTS).
 const MOVIMENTOS_SQL = INCOME_CANDIDATE_MOVEMENTS.map((movimento) => `'${movimento}'`).join(", ");
 
-const SQL_NAO_CLASSIFICADAS = `SELECT id, original_description AS description, local_date AS received_on, cycle_key,
+const SQL_CANDIDATAS = `SELECT id, original_description AS description, local_date AS received_on, cycle_key,
     amount_cents FROM transactions
-  WHERE household_id = ? AND hidden = 0 AND removed_at IS NULL AND income_kind IS NULL AND amount_cents > 0
+  WHERE household_id = ? AND removed_at IS NULL AND amount_cents > 0
+    AND (income_kind IS NULL OR categorized_by = 'ia')
+    AND (hidden = 0 OR (categorized_by = 'ia' AND hidden_reason = 'reembolso_terceiros'))
     AND movement IN (${MOVIMENTOS_SQL}) AND local_date >= date(?, '-${HORIZONTE_DE_DIAS} days')`;
 
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
@@ -84,7 +91,7 @@ export async function rematchFixedIncome(
     db.$client.prepare(SQL_CICLOS).bind(householdId),
     db.$client.prepare(SQL_RENDAS_DO_EXTRATO).bind(householdId),
     db.$client.prepare(SQL_EXTRATO_DA_RENDA).bind(householdId, fixedIncomeId),
-    db.$client.prepare(SQL_NAO_CLASSIFICADAS).bind(householdId, hoje),
+    db.$client.prepare(SQL_CANDIDATAS).bind(householdId, hoje),
   ]);
 
   const ciclos = (ciclosLidos?.results ?? []) as LinhaDeCiclo[];
@@ -137,7 +144,14 @@ export async function rematchFixedIncome(
     })),
     rendas,
   );
-  escritas.push(...escritasDosCasamentos(db, householdId, casamentos, agora.toISOString()));
+  escritas.push(
+    ...limpaClassificacaoDaIaStmts(
+      db,
+      householdId,
+      casamentos.map((casamento) => casamento.transactionId),
+    ),
+    ...escritasDosCasamentos(db, householdId, casamentos, agora.toISOString()),
+  );
 
   if (escritas.length > 0) await db.$client.batch(escritas);
 }
