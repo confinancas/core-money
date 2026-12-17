@@ -169,7 +169,7 @@ export function Compra() {
   const temHistorico =
     typeof marcaDeHistorico === "boolean" ? marcaDeHistorico : localizacao.key !== "default";
   function voltar() {
-    if (emFila) navegar("/para-categorizar");
+    if (emFila) navegar(fila.caminhoDeVolta);
     else if (temHistorico) navegar(-1);
     else navegar(voltarPara);
   }
@@ -183,7 +183,7 @@ export function Compra() {
       <GreenTop
         variant="detail"
         title={titulo}
-        back={{ to: emFila ? "/para-categorizar" : voltarPara, label: "Voltar", aoClicar: voltar }}
+        back={{ to: emFila ? fila.caminhoDeVolta : voltarPara, label: "Voltar", aoClicar: voltar }}
         subtitle={
           emFila && fila.estado !== null && fila.estado.position !== null
             ? `${fila.estado.position} de ${fila.estado.total} para categorizar`

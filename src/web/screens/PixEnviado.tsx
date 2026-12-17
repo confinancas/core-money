@@ -156,7 +156,7 @@ export function PixEnviado() {
   const temHistorico =
     typeof marcaDeHistorico === "boolean" ? marcaDeHistorico : localizacao.key !== "default";
   function voltar() {
-    if (emFila) navegar("/para-categorizar");
+    if (emFila) navegar(fila.caminhoDeVolta);
     else if (temHistorico) navegar(-1);
     else navegar(voltarPara);
   }
@@ -222,7 +222,7 @@ export function PixEnviado() {
         variant="detail"
         title={titulo}
         subtitle={subtitulo}
-        back={{ to: emFila ? "/para-categorizar" : voltarPara, label: "Voltar", aoClicar: voltar }}
+        back={{ to: emFila ? fila.caminhoDeVolta : voltarPara, label: "Voltar", aoClicar: voltar }}
         actions={
           dados !== null ? (
             <span className="rounded-full bg-white/20 px-3 py-1 text-[12px] font-bold text-white">

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nextInQueue, withQueueParam } from "../../../../src/web/hooks/useQueueNavigation";
+import {
+  caminhoDaFila,
+  filtroDaBusca,
+  nextInQueue,
+  withQueueParam,
+} from "../../../../src/web/hooks/useQueueNavigation";
 
 // Modo fila (TASK-0404): a ordem da fila é local_date desc e id desc. Itens de teste [TEST].
 const item = (id: string, localDate: string) => ({
@@ -52,5 +57,14 @@ describe("withQueueParam", () => {
   it("junta com query existente e não mexe em outro caminho", () => {
     expect(withQueueParam("/pix/t1?x=1")).toBe("/pix/t1?x=1&fila=1");
     expect(withQueueParam("/cartoes/c1")).toBe("/cartoes/c1");
+  });
+
+  it("leva a aba de onde veio, e a fila reabre nela", () => {
+    expect(withQueueParam("/pix/t1", "pix")).toBe("/pix/t1?fila=1&filtro=pix");
+    expect(withQueueParam("/pix/t1", "todos")).toBe("/pix/t1?fila=1");
+    expect(caminhoDaFila("entradas")).toBe("/para-categorizar?filtro=entradas");
+    expect(caminhoDaFila("todos")).toBe("/para-categorizar");
+    expect(filtroDaBusca(new URLSearchParams("filtro=cartao"))).toBe("cartao");
+    expect(filtroDaBusca(new URLSearchParams("filtro=xyz"))).toBe("todos");
   });
 });

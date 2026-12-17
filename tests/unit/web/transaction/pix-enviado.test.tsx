@@ -340,6 +340,18 @@ describe("modo fila no Pix", () => {
     await waitFor(() => expect(roteador.state.location.pathname).toBe("/para-categorizar"));
   });
 
+  it("aberto da aba Pix: a seta e o próximo item mantêm a aba", async () => {
+    cena = novaCena({ itens: fila(["p3", "2026-11-08"], ["p4", "2026-11-07"]), total: 2 });
+    instalarFetch();
+    const roteador = montar(["/pix/p3?fila=1&filtro=pix"]);
+    fireEvent.click(await screen.findByRole("button", { name: /Salvar e ir para o próximo/ }));
+    await waitFor(() => expect(roteador.state.location.pathname).toBe("/pix/p4"));
+    expect(roteador.state.location.search).toBe("?fila=1&filtro=pix");
+    fireEvent.click(await screen.findByRole("link", { name: "Voltar" }));
+    await waitFor(() => expect(roteador.state.location.pathname).toBe("/para-categorizar"));
+    expect(roteador.state.location.search).toBe("?filtro=pix");
+  });
+
   it("ligar o pagamento de cartão relê a fila: o item sai e o subtítulo some", async () => {
     cena = novaCena({
       itens: fila(["p3", "2026-11-08"], ["p4", "2026-11-07"]),
@@ -456,11 +468,12 @@ describe("Compra", () => {
       total: 1,
     });
     instalarFetch();
-    const roteador = montar(["/inicio", "/compras/b1?fila=1"], 1);
+    const roteador = montar(["/inicio", "/compras/b1?fila=1&filtro=cartao"], 1);
     const seta = await screen.findByRole("link", { name: "Voltar" });
-    expect(seta).toHaveAttribute("href", "/para-categorizar");
+    expect(seta).toHaveAttribute("href", "/para-categorizar?filtro=cartao");
     fireEvent.click(seta);
     await waitFor(() => expect(roteador.state.location.pathname).toBe("/para-categorizar"));
+    expect(roteador.state.location.search).toBe("?filtro=cartao");
   });
 
   it("em fila, o botão leva ao primeiro depois do atual", async () => {

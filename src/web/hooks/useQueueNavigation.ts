@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
+import { FILTROS_DA_FILA, type FiltroDaFila } from "../../shared/para-categorizar";
 import { fetchQueue, type LinhaDaFila } from "../api/categorization";
 
 // Modo fila (TASK-0404): "1 de 8 para categorizar" e "Salvar e ir para o próximo". A fila é a da TASK-0304 (filtro todos,
@@ -26,14 +28,24 @@ export function nextInQueue(
 const vemDepois = (item: ItemDaFila, atual: { id: string; localDate: string }): boolean =>
   item.localDate < atual.localDate || (item.localDate === atual.localDate && item.transactionId < atual.id);
 
-// Acrescenta ?fila=1 aos caminhos de detalhe que entram no modo fila (Pix, compra e Pix recebido). Outros ficam como estão.
-export function withQueueParam(detailPath: string): string {
+// A aba da fila vive na URL (?filtro=pix), na fila e no item aberto dela: voltar do item reabre a mesma aba. "Todos" e
+// valor desconhecido ficam sem filtro.
+export const filtroDaBusca = (busca: URLSearchParams): FiltroDaFila =>
+  FILTROS_DA_FILA.find((f) => f === busca.get("filtro")) ?? "todos";
+
+export const caminhoDaFila = (filtro: FiltroDaFila): string =>
+  filtro === "todos" ? "/para-categorizar" : `/para-categorizar?filtro=${filtro}`;
+
+// Acrescenta ?fila=1 (e a aba de onde veio) aos caminhos de detalhe que entram no modo fila (Pix, compra e Pix recebido).
+// Outros ficam como estão.
+export function withQueueParam(detailPath: string, filtro: FiltroDaFila = "todos"): string {
   const ehDetalhe =
     detailPath.startsWith("/pix/") ||
     detailPath.startsWith("/compras/") ||
     detailPath.startsWith("/pix-recebido/");
   if (!ehDetalhe) return detailPath;
-  return detailPath.includes("?") ? `${detailPath}&fila=1` : `${detailPath}?fila=1`;
+  const param = filtro === "todos" ? "fila=1" : `fila=1&filtro=${filtro}`;
+  return `${detailPath}${detailPath.includes("?") ? "&" : "?"}${param}`;
 }
 
 // Lê a fila (uma página de 50 por vez, até 4 páginas) e acha o item atual. position é null quando ele já não está na fila.
@@ -82,6 +94,8 @@ export async function lerFila(transactionId: string, localDate: string | null = 
 // proximoCaminho relê só a primeira página e diz para onde ir. Falha na leitura deixa o estado como estava.
 export function useQueueNavigation(transactionId: string, ativo: boolean, localDate: string | null = null) {
   const [estado, setEstado] = useState<EstadoDaFila | null>(null);
+  const [busca] = useSearchParams();
+  const filtro = filtroDaBusca(busca);
 
   const recarregar = useCallback(async () => {
     // Espera o detalhe (o localDate do item) para saber até onde ler.
@@ -110,10 +124,10 @@ export function useQueueNavigation(transactionId: string, ativo: boolean, localD
         detailPath: linha.detailPath,
       }));
       const proximo = nextInQueue(itens, { id: transactionId, localDate });
-      return proximo ? withQueueParam(proximo.detailPath) : "/para-categorizar";
+      return proximo ? withQueueParam(proximo.detailPath, filtro) : caminhoDaFila(filtro);
     },
-    [transactionId],
+    [transactionId, filtro],
   );
 
-  return { estado, recarregar, proximoCaminho };
+  return { estado, recarregar, proximoCaminho, caminhoDeVolta: caminhoDaFila(filtro) };
 }
