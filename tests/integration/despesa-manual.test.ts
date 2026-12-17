@@ -2,11 +2,20 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/worker/app";
 import { afterIngest } from "../../src/worker/bank/after-ingest";
+import { reconcileHousehold } from "../../src/worker/bank/classify";
 import { computeLimitBase } from "../../src/worker/income/limit-base";
 import { SQL_AGENDAR } from "../../src/worker/sync/daily";
 import { aquecerOPortao, semearPronto } from "./helpers/app";
 import { appDoLar, chamar, dbDeTeste, prepararCiclos } from "./helpers/pix-recebido";
-import { AGORA, categoriaDoLar, criarLar, criarOutroLar, inserirTransacao, type Lar } from "./helpers/regras";
+import {
+  AGORA,
+  categoriaDoLar,
+  criarLar,
+  criarOutroLar,
+  HOJE,
+  inserirTransacao,
+  type Lar,
+} from "./helpers/regras";
 
 // Despesa lançada à mão (TASK-0223). Dados [TEST]. O ciclo 2026-10 (11/10 a 10/11) é o de AGORA.
 
@@ -180,6 +189,12 @@ describe("o banco interno das despesas lançadas à mão", () => {
     const conexoes = await chamar(app, "GET", "/api/pluggy-connections");
     expect(conexoes.status).toBe(200);
     expect(conexoes.corpo.connections.map((c: { label: string }) => c.label)).toEqual(["[TEST] Conexão"]);
+    const doBanco = `/api/bank-items/manual:${lar.householdId}`;
+    expect((await chamar(app, "GET", doBanco)).status).toBe(404);
+    expect((await chamar(app, "POST", `${doBanco}/reconnect`)).status).toBe(404);
+    const daConexao = `/api/pluggy-connections/manual:${lar.householdId}`;
+    const chaves = { clientId: crypto.randomUUID(), clientSecret: crypto.randomUUID() };
+    expect((await chamar(app, "PUT", `${daConexao}/keys`, chaves)).status).toBe(404);
     const agendaveis = await env.DB.prepare(SQL_AGENDAR).bind(AGORA).all<{ bank_item_id: string }>();
     expect(agendaveis.results.some((b) => b.bank_item_id.startsWith("manual:"))).toBe(false);
 
@@ -201,6 +216,41 @@ describe("o banco interno das despesas lançadas à mão", () => {
       .bind(corpo.id)
       .first();
     expect(linha).toEqual({ movement: "outro" });
+  });
+});
+
+describe("a despesa lançada à mão não rouba o par de um lançamento do banco", () => {
+  it("fatura paga por Pix, e uma despesa manual de mesmo valor na véspera: o Pix segue fora dos gastos", async () => {
+    const lar = await criarLar();
+    await prepararCiclos(lar);
+    const app = appDoLar(lar);
+    const despesa = imposto(lar, { amountCents: 100_000, date: "2026-10-30" });
+    expect((await chamar(app, "POST", "/api/transactions", despesa)).status).toBe(201);
+    const comum = { localDate: "2026-10-31", descricao: "[TEST] Pagamento recebido" };
+    const pix = await inserirTransacao(lar, { ...comum, movement: "pix_enviado", amountCents: -100_000 });
+    const noCartao = await inserirTransacao(lar, {
+      ...comum,
+      na: "cartao",
+      movement: "pagamento_fatura",
+      amountCents: 100_000,
+    });
+    await env.DB.prepare("UPDATE transactions SET provider_category = 'Credit card payment' WHERE id = ?")
+      .bind(noCartao)
+      .run();
+    const doPix = () => env.DB.prepare("SELECT movement FROM transactions WHERE id = ?").bind(pix).first();
+
+    await afterIngest(dbDeTeste(), {
+      householdId: lar.householdId,
+      bankItemId: lar.bankItemId,
+      insertedIds: [pix, noCartao],
+      updatedIds: [],
+      now: AGORA,
+    });
+    expect(await doPix()).toEqual({ movement: "pagamento_fatura" });
+    // A conciliação do fim da atualização lê por faixa de datas, noutra consulta.
+    await reconcileHousehold(dbDeTeste(), lar.householdId, HOJE, AGORA);
+    expect(await doPix()).toEqual({ movement: "pagamento_fatura" });
+    expect((await chamar(app, "GET", "/api/cycle/summary")).corpo.spentCents).toBe(100_000);
   });
 });
 

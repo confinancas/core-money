@@ -14,6 +14,7 @@ import {
   mostraPartes,
   type ParteDaRenda,
   parteDaRenda,
+  passouDoQueFicou,
   podeConfirmar,
   podeFicarTudoEmDolar,
   reciboDesfazivel,
@@ -173,7 +174,11 @@ export function FixedIncomeCard({
         <div className={LINHA}>
           <span className="flex flex-col gap-0.5">
             <span className="text-[15px] font-semibold text-ink">Despesas pagas direto dele</span>
-            <span className="text-[12px] text-ink-2">Lançadas à mão, fora do limite do mês</span>
+            <span className="text-[12px] text-ink-2">
+              {passouDoQueFicou(renda)
+                ? "Passaram do que ficou em dólar neste ciclo"
+                : "Lançadas à mão, fora do limite do mês"}
+            </span>
           </span>
           <Money cents={renda.paidCents} className="text-[15px] font-bold text-ink-2" />
         </div>

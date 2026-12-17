@@ -16,6 +16,7 @@ const ORDEM_DA_SEMENTE = [
   "Casa e contas",
   "Cuidados pessoais",
   "Educação",
+  "Impostos",
   "Lazer",
   "Mercado",
   "Presentes",
@@ -155,12 +156,12 @@ describe("POST /api/categories", () => {
     expect((await listar(app)).map((categoria) => categoria.id)).toContain(corpo.category.id);
   });
 
-  it("primeiro uso pelo POST: a semente entra junto com a nova, e a lista fica com 16", async () => {
+  it("primeiro uso pelo POST: a semente entra junto com a nova, e a lista fica com 17", async () => {
     const { householdId, memberId } = await criarLar();
     const app = appDoLar(householdId, memberId);
 
     expect((await callApi(app, "POST", "/api/categories", SEMPRE_VALIDA)).status).toBe(201);
-    expect(await listar(app)).toHaveLength(16);
+    expect(await listar(app)).toHaveLength(17);
   });
 
   it("nome repetido, sem acento e sem caixa → 422 no nome; nada é gravado", async () => {
@@ -471,7 +472,7 @@ describe("lares e sessão", () => {
 });
 
 describe("chamadas ao D1 (Meter)", () => {
-  it("GET na primeira vez: 3 chamadas e 17 comandos (leitura, semente em lote, leitura); depois, 1 chamada e 1 comando", async () => {
+  it("GET na primeira vez: 3 chamadas e 18 comandos (leitura, semente em lote, leitura); depois, 1 chamada e 1 comando", async () => {
     const { householdId, memberId } = await criarLar();
     const medidas: Meter[] = [];
     const app = appDoLar(householdId, memberId, (meter) => medidas.push(meter));
@@ -481,7 +482,7 @@ describe("chamadas ao D1 (Meter)", () => {
     await listar(app);
     const depois = medidas.at(-1);
 
-    expect(primeira).toMatchObject({ calls: 3, statements: 17 });
+    expect(primeira).toMatchObject({ calls: 3, statements: 18 });
     expect(depois).toMatchObject({ calls: 1, statements: 1 });
   });
 

@@ -245,7 +245,7 @@ function PainelDeFiltros({
           <Money cents={gastos.totalCents} />
         </p>
         <p className="text-[13px] text-ink-2">
-          Em {gastos.year.year}: <Money cents={gastos.year.totalCents} className="font-bold" />
+          Nos ciclos de {gastos.year.year}: <Money cents={gastos.year.totalCents} className="font-bold" />
         </p>
       </div>
       <Seletor rotulo="Tipo de gasto" valor={filtros.tipo} aoMudar={(v) => aoMudar("tipo", v)}>

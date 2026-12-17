@@ -9,12 +9,12 @@ import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { setTransactionCategoryStmt } from "../categorization/apply";
 import { ensureCalendar, loadCalendar } from "../cycle/calendar";
 import type { Db } from "../db/client";
+import { idDoManual } from "./manual-id";
 
 // Despesa lançada à mão (TASK-0223). Fica em transactions, como as do banco, e por isso entra sozinha nos gastos, nas
 // categorias, no relatório e no backup. A tabela exige banco e conta: cada lar ganha uma conexão, um banco e uma conta
-// internos, com este id, criados na primeira despesa. O banco nasce desconectado e a conexão não tem chaves: a
-// sincronização não os lê, e a lista de conexões os esconde (src/worker/pluggy/connections.ts).
-export const idDoManual = (householdId: string): string => `manual:${householdId}`;
+// internos (manual-id.ts), criados na primeira despesa. O banco nasce desconectado e a conexão não tem chaves: a
+// sincronização não os lê, e as rotas de bancos e conexões, e a classificação do banco, não os veem.
 
 export type ResultadoDaDespesa =
   | { ok: true; despesa: DespesaLancada }

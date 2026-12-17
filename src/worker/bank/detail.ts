@@ -5,6 +5,7 @@
 import type { DetalheDoBancoDto } from "../../shared/bank-item-view";
 import type { Db } from "../db/client";
 import { situacaoDoBanco } from "../sync/situacao";
+import { idDoManualSql } from "../transactions/manual-id";
 
 export const SQL_ITEM_DO_LAR = `SELECT b.id, b.connection_id, b.institution_name, b.institution_color, b.consent_expires_at,
     b.last_sync_at, b.status, b.disconnected_at, c.label AS connection_label,
@@ -15,7 +16,7 @@ export const SQL_ITEM_DO_LAR = `SELECT b.id, b.connection_id, b.institution_name
        ORDER BY r.finished_at DESC LIMIT 1) AS ultimo_erro
   FROM bank_items b
   JOIN pluggy_connections c ON c.id = b.connection_id
-  WHERE b.id = ? AND c.household_id = ?`;
+  WHERE b.id = ? AND c.household_id = ? AND b.id <> ${idDoManualSql("c.household_id")}`;
 
 // Contas do banco (saldo de hoje; caixinhas vêm como 'caixinha').
 export const SQL_CONTAS_DO_BANCO = `SELECT a.id, a.kind, a.name, a.balance_cents, a.balance_at

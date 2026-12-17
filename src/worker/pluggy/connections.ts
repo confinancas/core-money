@@ -20,7 +20,7 @@ import type { Env } from "../env";
 import { decryptSecret, encryptSecret } from "../security/crypto";
 import { enqueueSlice } from "../sync/enqueue";
 import { startRun } from "../sync/runs";
-import { idDoManual } from "../transactions/manual";
+import { idDoManual } from "../transactions/manual-id";
 import { apagarApiKey } from "./api-key-cache";
 import { createPluggyClient, type PluggyClient } from "./client";
 import { PluggyError } from "./errors";
@@ -109,7 +109,7 @@ async function buscarConexao(ctx: ContextoDeConexao, connectionId: string): Prom
     .from(pluggyConnections)
     .where(and(eq(pluggyConnections.id, connectionId), eq(pluggyConnections.householdId, ctx.householdId)))
     .limit(1);
-  if (!linha) throw new ConexaoNaoEncontradaError();
+  if (!linha || linha.id === idDoManual(ctx.householdId)) throw new ConexaoNaoEncontradaError();
   return linha;
 }
 

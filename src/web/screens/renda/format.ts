@@ -175,5 +175,10 @@ export const podeConfirmar = (renda: RendaDoCiclo): boolean => renda.arrival ===
 export const podeFicarTudoEmDolar = (renda: RendaDoCiclo): boolean =>
   renda.currency === "USD" && renda.arrival !== "manual" && !renda.received && renda.keptUsdIsInvestment;
 
+// As despesas pagas direto dele são mais do que o salário deixou em dólar no ciclo (TASK-0223).
+export const passouDoQueFicou = (renda: RendaDoCiclo): boolean =>
+  renda.expectedBrlCents !== null &&
+  renda.paidCents > Math.max(0, renda.expectedBrlCents - renda.broughtCents);
+
 export const mostraFicouEmDolar = (renda: RendaDoCiclo): boolean =>
   renda.currency === "USD" && renda.received && renda.fx !== null && renda.keptUsdIsInvestment;

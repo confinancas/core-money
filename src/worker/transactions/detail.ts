@@ -5,7 +5,7 @@ import { docKindDe } from "../../shared/transactions/counterparty";
 import { displayName } from "../../shared/transactions/display-name";
 import type { Db } from "../db/client";
 import { assertSpendTypeAllowed } from "../spend-types/resolve";
-import { idDoManual } from "./manual";
+import { idDoManual } from "./manual-id";
 
 // Compra (TASK-0403): o detalhe e o PATCH de nome próprio, tipo e ocultar. Toda leitura e escrita filtra pelo lar da
 // sessão (id de outro lar é "não encontrada"). A descrição original nunca é gravada aqui. A categoria não passa por
