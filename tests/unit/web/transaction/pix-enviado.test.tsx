@@ -103,7 +103,7 @@ function instalarFetch() {
       cena.chamadas.push({ metodo, caminho, corpo });
       if (caminho.startsWith("/api/categorization/queue")) {
         return json({
-          counts: { todos: cena.total },
+          counts: { todos: cena.total, pix: 2 },
           suggested: {},
           items: cena.itens.map((i) => ({
             transactionId: i.id,
@@ -328,6 +328,23 @@ describe("modo fila no Pix", () => {
     const lidas = chamadasA("GET", "/api/categorization/queue").slice(lidasAntes);
     expect(lidas).toHaveLength(1);
     expect(lidas[0]?.caminho).not.toContain("cursor");
+  });
+
+  it("vindo da aba Pix, o contador e o próximo são os da aba (TASK-0220)", async () => {
+    cena = novaCena({
+      detalhe: { ...PIX, id: "p1", localDate: "2026-11-10" },
+      itens: fila(["p1", "2026-11-10"], ["p2", "2026-11-09"]),
+      total: 8,
+    });
+    instalarFetch();
+    const roteador = montar(["/pix/p1?fila=1&filtro=pix"]);
+    expect(await screen.findByText("1 de 2 para categorizar")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Salvar e ir para o próximo/ }));
+    await waitFor(() => expect(roteador.state.location.pathname).toBe("/pix/p2"));
+    expect(roteador.state.location.search).toBe("?fila=1&filtro=pix");
+    const lidas = chamadasA("GET", "/api/categorization/queue");
+    expect(lidas.length).toBeGreaterThan(1);
+    for (const lida of lidas) expect(lida.caminho).toContain("filtro=pix");
   });
 
   it("a seta do topo, em fila, vai para Para categorizar", async () => {
