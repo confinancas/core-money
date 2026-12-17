@@ -34,7 +34,7 @@ export const TAREFAS_DO_CRON: readonly TarefaDoCron[] = [
   retomarImportacoes,
   atribuirCiclos,
   {
-    // Leve (TASK-0902): busca a cotação do dólar pendente, no máximo 2 chamadas ao Banco Central por execução.
+    // Leve (TASK-0902): busca a cotação do dólar pendente, no máximo 2 chamadas à BrasilAPI por execução.
     nome: "cotacao-dolar",
     pesada: false,
     executar: (env, agora, db) =>

@@ -111,13 +111,19 @@ describe("scheduled: o Worker embrulhado pelo medidor de uso", () => {
   });
 });
 
-// Cotação do dólar no despachante (TASK-0902). O Banco Central é falso em todos os testes: o fetch global é espionado e
+// Cotação do dólar no despachante (TASK-0902). A BrasilAPI é falsa em todos os testes: o fetch global é espionado e
 // responde a PTAX de 05/10 (5,50). Nenhum teste fala com a fonte de cotação de verdade.
 describe("cotação do dólar no despachante (TASK-0902)", () => {
   const ptaxFalsa = (): Response =>
     new Response(
       JSON.stringify({
-        value: [{ cotacaoCompra: 5.5, cotacaoVenda: 5.5, dataHoraCotacao: "2026-10-05 13:00:00.000" }],
+        cotacoes: [
+          {
+            cotacao_venda: 5.5,
+            data_hora_cotacao: "2026-10-05 13:00:00.000",
+            tipo_boletim: "FECHAMENTO PTAX",
+          },
+        ],
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
@@ -149,25 +155,25 @@ describe("cotação do dólar no despachante (TASK-0902)", () => {
 
   it("o despachante busca a cotação pelo fetch falso, grava o dia de referência, e a execução segue", async () => {
     const rendaId = await rendaComRecebimentoPendente();
-    const bcb = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ptaxFalsa());
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ptaxFalsa());
     await despachar(ambiente, new Date(AGORA));
-    expect(bcb).toHaveBeenCalledTimes(1);
-    expect(urlsDasChamadas(bcb).every((url) => url.startsWith("https://olinda.bcb.gov.br/"))).toBe(true);
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(urlsDasChamadas(api).every((url) => url.startsWith("https://brasilapi.com.br/"))).toBe(true);
     expect(await cotacaoDo(rendaId)).toEqual({ fx_rate: 55000, fx_date: "2026-10-05" });
   });
 
   it("o scheduled roda a cotação com o fetch falso, como o Cron Trigger faz", async () => {
     const rendaId = await rendaComRecebimentoPendente();
-    const bcb = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ptaxFalsa());
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ptaxFalsa());
     const worker = criarWorker({ marca: {} as unknown as BrandConfig, versao: "teste" });
     const ctx = createExecutionContext();
     await worker.scheduled({ scheduledTime: Date.parse(AGORA), cron: "*/5 * * * *" } as never, ambiente, ctx);
     await waitOnExecutionContext(ctx);
-    expect(urlsDasChamadas(bcb).some((url) => url.startsWith("https://olinda.bcb.gov.br/"))).toBe(true);
+    expect(urlsDasChamadas(api).some((url) => url.startsWith("https://brasilapi.com.br/"))).toBe(true);
     expect(await cotacaoDo(rendaId)).toEqual({ fx_rate: 55000, fx_date: "2026-10-05" });
   });
 
-  it("com o Banco Central fora (status 500), o despachante não lança e a renda segue pendente", async () => {
+  it("com a BrasilAPI fora (status 500), o despachante não lança e a renda segue pendente", async () => {
     const rendaId = await rendaComRecebimentoPendente();
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 500 }));
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
