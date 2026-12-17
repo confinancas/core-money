@@ -709,7 +709,7 @@ export const fixedBillOccurrences = sqliteTable(
 );
 
 // Cotação de referência (TASK-0902): global, a cotação é pública e não é dado do lar. rate é × 10.000 (5,4212 vira
-// 54212). A fonte é o Banco Central (PTAX de venda).
+// 54212). A fonte é o Banco Central (PTAX de venda), lida pela BrasilAPI.
 export const fxRates = sqliteTable(
   "fx_rates",
   {

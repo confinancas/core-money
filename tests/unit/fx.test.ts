@@ -1,107 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { buildPtaxUrl, escolheCotacao, parsePtaxResponse } from "../../src/worker/income/fx-puro";
+import { buildPtaxUrl, parsePtaxResponse } from "../../src/worker/income/fx-puro";
 
-// Cotação de referência (TASK-0902): a URL, a leitura da resposta e a escolha do dia. A resposta de exemplo tem a forma
-// da API Olinda como a spec a documenta (cinco dias úteis de 26 a 30/10/2026). Nenhum teste fala com o Banco Central.
+// Cotação de referência (TASK-0902 e TASK-0221): o endereço e a leitura da resposta da BrasilAPI. Os exemplos têm a forma
+// que a API devolve. Nenhum teste fala com ela.
 
-const RESPOSTA_DA_SEMANA = {
-  "@odata.context": "[TEST] forma da resposta, sem dado real",
-  value: [
-    { cotacaoCompra: 5.4206, cotacaoVenda: 5.4212, dataHoraCotacao: "2026-10-30 13:04:18.706" },
-    { cotacaoCompra: 5.42, cotacaoVenda: 5.4215, dataHoraCotacao: "2026-10-29 13:04:18.100" },
-    { cotacaoCompra: 5.41, cotacaoVenda: 5.4102, dataHoraCotacao: "2026-10-28 13:03:01.000" },
-    { cotacaoCompra: 5.4, cotacaoVenda: 5.4001, dataHoraCotacao: "2026-10-27 13:02:44.000" },
-    { cotacaoCompra: 5.39, cotacaoVenda: 5.3999, dataHoraCotacao: "2026-10-26 13:01:10.000" },
-  ],
-};
+const boletim = (tipo: string, venda: unknown, hora: unknown = "2026-10-30 13:04:18.706") => ({
+  paridade_compra: 1,
+  paridade_venda: 1,
+  cotacao_compra: 5.4,
+  cotacao_venda: venda,
+  data_hora_cotacao: hora,
+  tipo_boletim: tipo,
+});
+const resposta = (...cotacoes: unknown[]) => ({ cotacoes, moeda: "USD", data: "2026-10-30" });
+const fechamento = (venda: unknown, hora?: unknown) => resposta(boletim("FECHAMENTO PTAX", venda, hora));
 
 describe("buildPtaxUrl", () => {
-  it("manda as datas como MM-DD-AAAA entre aspas simples", () => {
-    const url = buildPtaxUrl("2026-09-28", "2026-10-05");
-    expect(url).toContain("@dataInicial='09-28-2026'");
-    expect(url).toContain("@dataFinalCotacao='10-05-2026'");
-    expect(url).toContain("$format=json");
+  it("pede o dólar do dia, só com a data", () => {
+    expect(buildPtaxUrl("2026-10-05")).toBe("https://brasilapi.com.br/api/cambio/v1/cotacao/USD/2026-10-05");
   });
 });
 
 describe("parsePtaxResponse", () => {
-  it("lê uma cotação por dia, em rateE4 (venda × 10.000) e a data do começo de dataHoraCotacao", () => {
-    expect(parsePtaxResponse(RESPOSTA_DA_SEMANA)).toEqual([
-      { date: "2026-10-30", rateE4: 54212 },
-      { date: "2026-10-29", rateE4: 54215 },
-      { date: "2026-10-28", rateE4: 54102 },
-      { date: "2026-10-27", rateE4: 54001 },
-      { date: "2026-10-26", rateE4: 53999 },
-    ]);
+  it("lê a venda do fechamento, em rateE4 (× 10.000), e não a dos outros boletins", () => {
+    const dia = resposta(
+      boletim("ABERTURA", 5.5, "2026-10-30 10:08:33.12"),
+      boletim("FECHAMENTO PTAX", 5.4212),
+      boletim("INTERMEDIÁRIO", 5.6),
+    );
+    expect(parsePtaxResponse(dia, "2026-10-30")).toEqual({ date: "2026-10-30", rateE4: 54212 });
   });
 
-  it("value vazio (fim de semana) é válido e não tem cotação", () => {
-    expect(parsePtaxResponse({ value: [] })).toEqual([]);
+  it("domingo 01/11 recebe o fechamento de sexta 30/10, com a data de sexta", () => {
+    expect(parsePtaxResponse(fechamento(5.4212), "2026-11-01")).toEqual({
+      date: "2026-10-30",
+      rateE4: 54212,
+    });
+  });
+
+  it("um fechamento depois do dia pedido, ou mais de 7 dias antes, não serve", () => {
+    expect(parsePtaxResponse(fechamento(5.4212), "2026-10-29")).toBeNull();
+    expect(parsePtaxResponse(fechamento(5.4212), "2026-11-06")).not.toBeNull();
+    expect(parsePtaxResponse(fechamento(5.4212), "2026-11-07")).toBeNull();
+  });
+
+  it("sem o boletim de fechamento, não há cotação", () => {
+    expect(parsePtaxResponse(resposta(), "2026-10-30")).toBeNull();
+    expect(parsePtaxResponse(resposta(boletim("ABERTURA", 5.5)), "2026-10-30")).toBeNull();
   });
 
   it("recusa o que não tem a forma: nada é gravado", () => {
-    expect(parsePtaxResponse(null)).toBeNull();
-    // Positiva, mas que arredonda para zero em rateE4 (× 10.000): também não é cotação.
-    expect(
-      parsePtaxResponse({ value: [{ cotacaoVenda: 0.00004, dataHoraCotacao: "2026-10-30 13:00:00" }] }),
-    ).toBeNull();
-    expect(parsePtaxResponse("texto")).toBeNull();
-    expect(parsePtaxResponse({})).toBeNull();
-    expect(parsePtaxResponse({ value: "x" })).toBeNull();
-    expect(
-      parsePtaxResponse({ value: [{ cotacaoVenda: 0, dataHoraCotacao: "2026-10-30 13:00:00" }] }),
-    ).toBeNull();
-    expect(
-      parsePtaxResponse({ value: [{ cotacaoVenda: -1, dataHoraCotacao: "2026-10-30 13:00:00" }] }),
-    ).toBeNull();
-    expect(parsePtaxResponse({ value: [{ cotacaoVenda: 5.4, dataHoraCotacao: null }] })).toBeNull();
-    expect(parsePtaxResponse({ value: [{ cotacaoVenda: 5.4, dataHoraCotacao: "ontem" }] })).toBeNull();
-  });
-});
-
-describe("escolheCotacao (a data)", () => {
-  const cotacoes = new Map<string, number>([
-    ["2026-10-30", 54212],
-    ["2026-10-29", 54215],
-    ["2026-10-05", 55000],
-  ]);
-
-  it("o próprio dia de referência, quando tem cotação", () => {
-    expect(escolheCotacao("2026-10-05", "2026-11-10", cotacoes, false)).toEqual({
-      date: "2026-10-05",
-      rateE4: 55000,
-    });
-  });
-
-  it("sem a cotação do dia, antes de buscar, não escolhe nada (a busca vem primeiro)", () => {
-    expect(escolheCotacao("2026-11-01", "2026-11-10", cotacoes, false)).toBeNull();
-  });
-
-  it("cenário 3: domingo 01/11 usa a última cotação até o domingo, a de sexta 30/10", () => {
-    expect(escolheCotacao("2026-11-01", "2026-11-10", cotacoes, true)).toEqual({
-      date: "2026-10-30",
-      rateE4: 54212,
-    });
-  });
-
-  it("cenário 4: a cotação de hoje ainda não saiu, então não há escolha", () => {
-    expect(escolheCotacao("2026-11-10", "2026-11-10", new Map([["2026-11-09", 54000]]), true)).toBeNull();
-  });
-
-  it("cotação mais antiga que os 7 dias não serve", () => {
-    expect(escolheCotacao("2026-11-01", "2026-11-10", new Map([["2026-10-20", 54000]]), true)).toBeNull();
-  });
-});
-
-describe("rodada 2: a escolha da cotação nunca usa um dia depois do de referência (F6)", () => {
-  it("na janela de um dia passado, a cotação posterior ao dia de referência não é escolhida", () => {
-    const cotacoes = new Map<string, number>([
-      ["2026-10-30", 54212],
-      ["2026-11-02", 60000],
-    ]);
-    expect(escolheCotacao("2026-11-01", "2026-11-10", cotacoes, true)).toEqual({
-      date: "2026-10-30",
-      rateE4: 54212,
-    });
+    const recusados = [
+      null,
+      "texto",
+      {},
+      { cotacoes: "x" },
+      { cotacoes: [null] },
+      { message: "Datas futuras não são permitidas", type: "future_date_error" },
+      fechamento(0),
+      fechamento(-1),
+      fechamento("5.4"),
+      fechamento(Number.POSITIVE_INFINITY),
+      // Positiva, mas que arredonda para zero em rateE4: também não é cotação.
+      fechamento(0.00004),
+      fechamento(5.4, null),
+      fechamento(5.4, "ontem"),
+    ];
+    for (const corpo of recusados) expect(parsePtaxResponse(corpo, "2026-10-30")).toBeNull();
   });
 });
