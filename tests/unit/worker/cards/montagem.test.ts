@@ -259,6 +259,16 @@ describe("selo e fatura do topo", () => {
     expect(selo(serie)).toEqual({ kind: "paga", mes: "2026-10" });
   });
 
+  it("sintética fechada mais nova que a última do banco segue a pagar", () => {
+    const serie = montarSerie(
+      [fatura("p", "2026-10-10", "paga"), fatura("sint:k:2026-11-10", "2026-11-10", "fechada")],
+      new Map(),
+      [],
+      cicloDe,
+    );
+    expect(faturaAtual(serie)).toMatchObject({ state: "fechada", billId: "sint:k:2026-11-10" });
+  });
+
   it("fechada a pagar sem vencimento não tem selo", () => {
     const serie = montarSerie([fatura("f", "2026-10-06", "fechada")], new Map(), [], cicloDe);
     expect(selo(serie)).toBeNull();

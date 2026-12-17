@@ -88,7 +88,20 @@ describe("GET /api/cycle/payables", () => {
       env.DB.prepare("UPDATE bills SET closes_on = ? WHERE id = ?").bind(dia, id).run();
     await fatura(lar.cardId, ID("velha"), "2026-09", "fechada", 3_580, "2026-09-19");
     await fechaEm(ID("velha"), "2026-09-10");
-    expect((await lerContas(lar)).pending.map((p) => p.id)).toEqual([ID("velha")]);
+    // Nem a sintética mais nova do mesmo cartão nem a fatura mais nova de outro cartão escondem a do banco.
+    const outroCartao = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO cards (id, bank_item_id, last4, name) VALUES (?, ?, '5678', '[TEST] Cartão 2')",
+    )
+      .bind(outroCartao, lar.bankItemId)
+      .run();
+    await fatura(outroCartao, ID("do-outro"), "2026-09", "paga", 100, "2026-10-09", "2026-10-09");
+    await fatura(lar.cardId, "sint:[TEST]:2026-10-12", "2026-10", "fechada", 0, "2026-10-19");
+    await fechaEm("sint:[TEST]:2026-10-12", "2026-10-12");
+    const comASintetica = await lerContas(lar);
+    expect(comASintetica.pending.map((p) => p.id)).toContain(ID("velha"));
+    expect((await lerResumo(lar)).deposit?.pendingCents).toBe(3_580);
+    await env.DB.prepare("DELETE FROM bills WHERE id = 'sint:[TEST]:2026-10-12'").run();
 
     await fatura(lar.cardId, ID("nova"), "2026-10", "fechada", 20_000, "2026-10-19");
     await fechaEm(ID("nova"), "2026-10-10");

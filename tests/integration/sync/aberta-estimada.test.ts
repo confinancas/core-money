@@ -59,7 +59,7 @@ describe("aberta estimada pela última fatura real (TASK-0210)", () => {
     await sincroniza();
     expect(await abertasDo(cardId)).toEqual(esperada);
     const naPrimeira = await valor();
-    expect(naPrimeira?.amount_cents).toBeGreaterThan(0);
+    expect(naPrimeira?.amount_cents).toBe(35_000);
 
     // Na segunda, quem estima é a fase inicio: o resultado é o mesmo.
     await sincroniza();
