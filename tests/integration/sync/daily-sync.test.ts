@@ -137,7 +137,7 @@ describe("cenário 1 pelo despachante do cron", () => {
   it("despachar às 00:00 de São Paulo cria uma execução diária por banco; às 00:05 nenhuma nova", async () => {
     const a = await bancoImportado();
     const b = await bancoImportado();
-    // As tarefas registradas no despachante, sem a cotação do dólar (que chama o Banco Central): o teste pega a
+    // As tarefas registradas no despachante, sem a cotação do dólar (que chama a BrasilAPI): o teste pega a
     // remoção do agendamento da lista real.
     const tarefas = TAREFAS_DO_CRON.filter(
       (t) => t.nome === "agendar-sincronizacao" || t.nome === "categorizacao",

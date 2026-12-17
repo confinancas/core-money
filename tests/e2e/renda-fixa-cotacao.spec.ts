@@ -5,7 +5,7 @@ import { semearInstalacaoPronta } from "./helpers/setup";
 
 // Cotação de referência da renda fixa (TASK-0902) nas três larguras (celular 390, tablet 834, desktop 1440), contra o Worker
 // real da instalação pronta. Dados [TEST]: rendas com `e2e-rfc-` no id, do lar da instalação. A cotação é semeada no banco
-// (a busca ao Banco Central não roda aqui: é teste de integração, com o fetch falso).
+// (a busca à BrasilAPI não roda aqui: é teste de integração, com o fetch falso).
 
 const LAR = LAR_DA_INSTALACAO_PRONTA;
 const LARGURAS = [

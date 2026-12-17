@@ -170,6 +170,9 @@ describe("cenário 3: fim de semana", () => {
     await fillPendingFxRates(env, deps(api.fetch));
     const linhas = await cotacoesDoPar(rendaId, "2026-10");
     expect(linhas.results).toEqual([{ fx_rate: 54212, fx_date: "2026-11-01" }]);
+    // A cotação fica guardada no dia dela, e não no domingo.
+    expect(await linhasDeCotacao("2026-10-30")).toEqual([{ rate: 54212 }]);
+    expect(await linhasDeCotacao("2026-11-01")).toEqual([]);
   });
 });
 
