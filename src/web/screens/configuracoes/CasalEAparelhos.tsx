@@ -158,7 +158,7 @@ export function CasalEAparelhos() {
           </p>
         )}
 
-        <div className="grid gap-5 tablet:grid-cols-2 tablet:items-start">
+        <div className="grid grid-cols-1 gap-5 tablet:grid-cols-2 tablet:items-start">
           {pessoas.map((pessoa) => {
             const inicial = pessoa.name.trim().charAt(0).toUpperCase() || "?";
             const aberto = painelAberto === pessoa.id;

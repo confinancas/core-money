@@ -281,7 +281,7 @@ export function ContaFixaForm() {
             }}
             className="flex flex-col gap-5"
           >
-            <div className="grid items-start gap-5 tablet:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-5 tablet:grid-cols-2">
               <Card className="flex flex-col gap-5">
                 {!edicao && (
                   <p

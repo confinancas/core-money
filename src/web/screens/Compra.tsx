@@ -264,7 +264,7 @@ function Corpo({
   aoProximo: () => void;
 }) {
   return (
-    <div className="mx-auto -mt-11 grid w-full max-w-[1120px] items-start gap-5 px-4 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
+    <div className="mx-auto -mt-11 grid grid-cols-1 w-full max-w-[1120px] items-start gap-5 px-4 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
       <div className="flex min-w-0 flex-col gap-5 tablet:col-start-1 tablet:row-start-1 desktop:col-start-1 desktop:row-start-1">
         <TitleCard detalhe={dados} hoje={hoje} aoSalvarNome={aoSalvarNome} />
       </div>

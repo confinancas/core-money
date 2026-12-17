@@ -44,8 +44,23 @@ export function Cartoes() {
         eyebrow={dados ? textoDeCartoes(dados.cards.length) : undefined}
         title="Cartões"
         actions={<EyeToggle />}
-        overlap
-      />
+      >
+        {dados && (
+          // Anula o recuo do topo e usa o da lista: as bolhas alinham com os cartões de baixo.
+          <div className="-mx-6 tablet:-mx-10">
+            <div className="mx-auto grid max-w-[1120px] grid-cols-2 gap-3 px-4 tablet:px-6">
+              <GlassBubble>
+                <p className="text-[12px] font-bold text-white/82">Faturas abertas</p>
+                <Money cents={dados.openBillsCents} className="text-[20px] font-extrabold" />
+              </GlassBubble>
+              <GlassBubble>
+                <p className="text-[12px] font-bold text-white/82">Parcelas futuras</p>
+                <Money cents={dados.futureInstallmentsCents} className="text-[20px] font-extrabold" />
+              </GlassBubble>
+            </div>
+          </div>
+        )}
+      </GreenTop>
 
       {dados === null ? (
         <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 tablet:px-6">
@@ -53,18 +68,7 @@ export function Cartoes() {
         </div>
       ) : (
         <>
-          <div className="relative z-10 mx-auto -mt-[76px] grid w-full max-w-[1120px] grid-cols-2 gap-3 px-4 tablet:px-6">
-            <GlassBubble>
-              <p className="text-[12px] font-bold text-white/82">Faturas abertas</p>
-              <Money cents={dados.openBillsCents} className="text-[20px] font-extrabold" />
-            </GlassBubble>
-            <GlassBubble>
-              <p className="text-[12px] font-bold text-white/82">Parcelas futuras</p>
-              <Money cents={dados.futureInstallmentsCents} className="text-[20px] font-extrabold" />
-            </GlassBubble>
-          </div>
-
-          <div className="mx-auto grid w-full max-w-[1120px] items-start gap-5 px-4 pt-6 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
+          <div className="mx-auto grid grid-cols-1 w-full max-w-[1120px] items-start gap-5 px-4 pt-6 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
             {dados.cards.length === 0 ? (
               <div className="tablet:col-span-2 desktop:col-span-3">
                 <EmptyState
@@ -79,7 +83,7 @@ export function Cartoes() {
               </div>
             ) : (
               <>
-                <div className="grid min-w-0 gap-4 desktop:col-span-2 desktop:grid-cols-2">
+                <div className="grid grid-cols-1 min-w-0 gap-4 desktop:col-span-2 desktop:grid-cols-2">
                   {dados.cards.map((cartao) => (
                     <CartaoNaLista key={cartao.id} cartao={cartao} hoje={hoje} />
                   ))}

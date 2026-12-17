@@ -282,7 +282,7 @@ export function PixRecebido() {
   return (
     <section className="flex min-h-dvh flex-col bg-bg">
       {topo}
-      <div className="mx-auto -mt-11 grid w-full max-w-[1120px] items-start gap-5 px-4 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
+      <div className="mx-auto -mt-11 grid grid-cols-1 w-full max-w-[1120px] items-start gap-5 px-4 pb-8 tablet:grid-cols-2 tablet:px-6 desktop:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-5 tablet:col-start-1 tablet:row-start-1 desktop:col-start-1">
           <Card className="flex flex-col items-center gap-2 px-[22px] py-6 text-center">
             <span className="mb-0.5 grid size-[52px] place-items-center rounded-full bg-primary-soft text-[18px] font-black text-primary-ink">

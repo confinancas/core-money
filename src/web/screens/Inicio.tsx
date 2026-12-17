@@ -70,7 +70,7 @@ export function Inicio() {
       overlap
     >
       {m && !m.semBancos && (
-        <div className="mt-2 grid gap-3 desktop:mx-auto desktop:max-w-[760px]">
+        <div className="mt-2 grid grid-cols-1 gap-3 desktop:mx-auto desktop:max-w-[760px]">
           <CycleRing anel={m.anel} />
           <PaceBalloon ritmo={m.ritmo} />
           <TargetTiles metas={m.metas} />
@@ -121,7 +121,7 @@ export function Inicio() {
           : [["neg", "fila", "avisos", "limite", "fech", "prox", "dep", "insight", "cats", "sync"]];
     corpo = (
       <div
-        className="grid items-start gap-4"
+        className="grid grid-cols-1 items-start gap-4"
         style={{ gridTemplateColumns: `repeat(${colunas.length}, minmax(0, 1fr))` }}
       >
         {colunas.map((chaves) => (

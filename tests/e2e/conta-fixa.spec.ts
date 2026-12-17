@@ -192,6 +192,25 @@ test("marcar um boleto e uma compra do cartão, ver na lista dos pagamentos e de
   ).toEqual([{ arquivada: 1 }]);
 });
 
+test("Contas do mês com um nome comprido: o nome encurta, e a tela não passa da largura (TASK-0224)", async ({
+  page,
+}) => {
+  const nome = "[TEST] Pix enviado para uma pessoa com o nome bem comprido CF";
+  executaSql(
+    "pronta",
+    [
+      `INSERT INTO fixed_bills (id, household_id, name, amount_cents, due_day, payment_method, source, spend_type) VALUES ('e2e-cf-comprida', ${q(LAR)}, ${q(nome)}, 12000, 20, 'pix', 'manual', 'fixos')`,
+      `INSERT INTO fixed_bill_occurrences (id, fixed_bill_id, cycle_key, due_on, expected_cents, status) VALUES ('e2e-cf-comprida-oc', 'e2e-cf-comprida', ${q(ciclo().key)}, ${q(ciclo().endsOn)}, 12000, 'pendente')`,
+    ].join("; "),
+  );
+  await page.goto("/contas");
+  await expect(page.getByRole("button", { name: new RegExp("nome bem comprido CF") })).toBeVisible();
+  const sobra = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sobra).toBeLessThanOrEqual(0);
+});
+
 test("criar à mão: erro de nome sem enviar nada, categoria escolhida com o rascunho preservado, e salvar", async ({
   page,
 }) => {

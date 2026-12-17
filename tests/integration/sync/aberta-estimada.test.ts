@@ -7,7 +7,7 @@ import { startRun } from "../../../src/worker/sync/runs";
 import { AGORA, rodar, semearBanco, urlDe } from "./importacao-helpers";
 
 // TASK-0210: cartão cujo Pluggy não manda a data de fechamento (Inter, Mercado Pago, Nubank). A aberta sai da última
-// fatura real gravada; sem nenhuma, não há aberta. Pluggy falso sem rede; dados [TEST].
+// fatura real: a gravada ou, no banco recém-conectado, a que chega na fase das faturas (TASK-0224). Pluggy falso sem rede; dados [TEST].
 
 // Sem fechamento no cartão. comVencimento mantém o balanceDueDate do cartão e tira o billClosingDate das faturas reais.
 function pluggySemFechamento(comVencimento = false): typeof fetch {
@@ -40,7 +40,7 @@ const abertasDo = async (cardId: string) =>
   ).results;
 
 describe("aberta estimada pela última fatura real (TASK-0210)", () => {
-  it("sem real gravada não há aberta; depois dela, a aberta é o próximo fechamento no mesmo dia", async () => {
+  it("já na primeira leitura, a aberta é o próximo fechamento no mesmo dia da real, com o saldo do cartão", async () => {
     const banco = await semearBanco();
     const cardId = `${banco.itemId}-cartao`;
     const fetch = pluggySemFechamento();
@@ -50,15 +50,21 @@ describe("aberta estimada pela última fatura real (TASK-0210)", () => {
       expect(passos.at(-1)?.resultado.tipo).toBe("encerrou");
     };
 
-    // Primeira leitura: a real (fecha 03/10, vence 10/10) só é gravada na fase das faturas, depois da aberta.
+    // A real fecha 03/10 e vence 10/10. Hoje é 10/11, então o próximo dia 3 é 03/12, com o vencimento dois meses depois.
+    const valor = () =>
+      env.DB.prepare("SELECT amount_cents FROM bills WHERE card_id = ? AND status = 'aberta'")
+        .bind(cardId)
+        .first<{ amount_cents: number }>();
+    const esperada = [{ id: `sint:${cardId}:2026-12-03`, closes_on: "2026-12-03", due_on: "2026-12-10" }];
     await sincroniza();
-    expect(await abertasDo(cardId)).toEqual([]);
+    expect(await abertasDo(cardId)).toEqual(esperada);
+    const naPrimeira = await valor();
+    expect(naPrimeira?.amount_cents).toBeGreaterThan(0);
 
-    // Segunda: hoje é 10/11, então o próximo dia 3 é 03/12, com o vencimento dois meses depois do da real.
+    // Na segunda, quem estima é a fase inicio: o resultado é o mesmo.
     await sincroniza();
-    expect(await abertasDo(cardId)).toEqual([
-      { id: `sint:${cardId}:2026-12-03`, closes_on: "2026-12-03", due_on: "2026-12-10" },
-    ]);
+    expect(await abertasDo(cardId)).toEqual(esperada);
+    expect(await valor()).toEqual(naPrimeira);
   });
 
   it("com o vencimento do cartão e a real sem fechamento, a real fecha 7 dias antes do vencimento, sempre", async () => {

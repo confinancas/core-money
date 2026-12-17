@@ -131,7 +131,7 @@ export function Gastos() {
     corpo = (
       <div
         aria-busy={buscando}
-        className="grid items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+        className="grid grid-cols-1 items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
       >
         <PainelDeFiltros
           gastos={estado.gastos}
