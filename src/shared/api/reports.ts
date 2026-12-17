@@ -127,6 +127,8 @@ export const GastosSchema = z.object({
   nextCycleKey: Chave.nullable(),
   totalCents: Centavos,
   count: z.number().int(),
+  // O mesmo filtro no ano inteiro do ciclo mostrado (os doze ciclos AAAA-01 a AAAA-12).
+  year: z.object({ year: z.string(), totalCents: Centavos }),
   items: z.array(
     z.object({
       id: z.string(),

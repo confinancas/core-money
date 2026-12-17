@@ -23,6 +23,7 @@ const renda = (extras: Partial<RendaDoCiclo>): RendaDoCiclo => ({
   expectedBrlCents: 300_000,
   broughtCents: 0,
   keptCents: 0,
+  paidCents: 0,
   fx: null,
   fxPending: false,
   receipts: [],
@@ -37,6 +38,7 @@ const ciclo = (fixedIncomes: RendaDoCiclo[]): RendaDoCicloResposta => ({
   brazilSalariesCents: 0,
   variableCents: 12_000,
   keptUsdInvestedCents: 0,
+  paidFromUsdCents: 0,
   fixedIncomes,
 });
 

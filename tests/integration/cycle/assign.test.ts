@@ -335,6 +335,7 @@ describe("cycle_key: SQL e TypeScript dão o mesmo ciclo", () => {
         hidden: linha.hidden,
         removed_at: linha.removed_at,
         spend_type: linha.spend_type,
+        fixed_income_id: null,
       };
       if (countsInCalculations(espelho) !== naSqlContam.has(linha.id)) divergencias.push(`conta ${linha.id}`);
       if (isCycleOutflow(espelho) !== naSqlSaida.has(linha.id)) divergencias.push(`saída ${linha.id}`);

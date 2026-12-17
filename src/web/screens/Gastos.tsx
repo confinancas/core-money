@@ -15,6 +15,7 @@ import { SkeletonCard } from "../components/ui/skeleton";
 import { SpendTypeDot } from "../components/ui/spend-type";
 import { TopIconButton } from "../components/ui/top-icon-button";
 import { ApiError } from "../lib/api";
+import { NovaDespesa } from "./gastos/NovaDespesa";
 import {
   buscaCom,
   detalheDoGasto,
@@ -47,6 +48,9 @@ export function Gastos() {
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
   const [buscando, setBuscando] = useState(true);
   const [tentativa, setTentativa] = useState(0);
+  // ?lancar=<renda em dólar> abre o formulário com ela escolhida (o atalho do cartão da renda, TASK-0223).
+  const rendaDoAtalho = busca.get("lancar");
+  const [lancando, setLancando] = useState(rendaDoAtalho !== null);
   const { tipo, categoria, cartao } = filtros;
   // Decidido na entrada: a troca de mês e de filtro (replace) dá chave nova à entrada, e a seta não pode sair do app.
   const temHistorico = useRef(localizacao.key !== "default").current;
@@ -84,6 +88,13 @@ export function Gastos() {
   const mudarFiltro = (chave: keyof Filtros, valor: string | null) =>
     irPara(g?.cycle.key ?? cycleKey, buscaCom(filtros, chave, valor));
 
+  const hoje = todayInSaoPaulo();
+  const botaoDeLancar = (
+    <Button full onClick={() => setLancando(true)}>
+      Lançar despesa
+    </Button>
+  );
+
   let corpo: ReactNode;
   if (estado.tipo === "carregando") {
     corpo = (
@@ -107,9 +118,12 @@ export function Gastos() {
       <EmptyState
         title="Não há gastos para mostrar neste mês."
         action={
-          <Button variant="secondary" onClick={() => irPara("atual", "")}>
-            Ver os gastos do mês atual
-          </Button>
+          <div className="flex flex-col gap-2">
+            {!lancando && botaoDeLancar}
+            <Button variant="secondary" onClick={() => irPara("atual", "")}>
+              Ver os gastos do mês atual
+            </Button>
+          </div>
         }
       />
     );
@@ -124,6 +138,7 @@ export function Gastos() {
           filtros={filtros}
           aoMudar={mudarFiltro}
           aoLimpar={() => irPara(estado.gastos.cycle.key, "")}
+          acao={lancando ? null : botaoDeLancar}
         />
         <Lista gastos={estado.gastos} />
       </div>
@@ -134,7 +149,7 @@ export function Gastos() {
     <section className="flex min-h-dvh flex-col bg-bg">
       <GreenTop
         variant="detail"
-        title={g ? `Gastos de ${tituloDoMes(g.cycle.key, Number(todayInSaoPaulo().slice(0, 4)))}` : "Gastos"}
+        title={g ? `Gastos de ${tituloDoMes(g.cycle.key, Number(hoje.slice(0, 4)))}` : "Gastos"}
         subtitle={g ? periodoDosGastos(g.cycle) : undefined}
         back={{ to: "/relatorio", label: "Voltar", aoClicar: temHistorico ? () => navegar(-1) : undefined }}
         overlap
@@ -161,7 +176,24 @@ export function Gastos() {
           />
         </div>
       </GreenTop>
-      <div className="relative z-10 mx-auto -mt-11 w-full max-w-[1120px] px-4 pb-8 tablet:px-6">{corpo}</div>
+      <div className="relative z-10 mx-auto -mt-11 w-full max-w-[1120px] px-4 pb-8 tablet:px-6">
+        {lancando && (
+          <div className="pb-4">
+            <NovaDespesa
+              hoje={hoje}
+              rendaInicial={rendaDoAtalho}
+              aoSalvar={(chave) => {
+                // Sem filtros, no mês da despesa: é onde ela aparece.
+                setLancando(false);
+                irPara(chave, "");
+                setTentativa((n) => n + 1);
+              }}
+              aoCancelar={() => setLancando(false)}
+            />
+          </div>
+        )}
+        {corpo}
+      </div>
     </section>
   );
 }
@@ -197,11 +229,13 @@ function PainelDeFiltros({
   filtros,
   aoMudar,
   aoLimpar,
+  acao,
 }: {
   gastos: Resposta;
   filtros: Filtros;
   aoMudar: (chave: keyof Filtros, valor: string | null) => void;
   aoLimpar: () => void;
+  acao: ReactNode;
 }) {
   return (
     <Card className="flex flex-col gap-3">
@@ -209,6 +243,9 @@ function PainelDeFiltros({
         <p className="text-[12px] font-bold text-ink-2">Total · {textoDaQuantidade(gastos.count)}</p>
         <p className="text-[24px] font-extrabold text-ink">
           <Money cents={gastos.totalCents} />
+        </p>
+        <p className="text-[13px] text-ink-2">
+          Nos ciclos de {gastos.year.year}: <Money cents={gastos.year.totalCents} className="font-bold" />
         </p>
       </div>
       <Seletor rotulo="Tipo de gasto" valor={filtros.tipo} aoMudar={(v) => aoMudar("tipo", v)}>
@@ -238,6 +275,7 @@ function PainelDeFiltros({
           Ver todos os gastos
         </Button>
       )}
+      {acao}
     </Card>
   );
 }

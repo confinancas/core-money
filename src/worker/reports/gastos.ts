@@ -1,3 +1,4 @@
+import { BANCO_MANUAL } from "../../shared/api/manual-expenses";
 import { CARTAO_CONTA, type Gastos, type TipoDoGasto } from "../../shared/api/reports";
 import { todayInSaoPaulo } from "../../shared/cycle";
 import { ROTULO_DO_MOVIMENTO } from "../../shared/para-categorizar";
@@ -8,8 +9,8 @@ import { GASTOU_SQL } from "./cycle-report";
 
 // Gastos do ciclo com filtros (TASK-0217). O predicado é o "gastou" do relatório (GASTOU_SQL): saídas que contam, sem
 // Investimentos, estorno abatendo, ocultos fora. Com o tipo, o total é o do bloco "Tipos de gasto". Rota simples: uma
-// leitura dos ciclos do lar (dezenas de linhas) e um lote (total, lista com LIMIT, cartões e categorias do lar), pelo
-// índice do ciclo; nada cresce com o histórico além da lista dos ciclos.
+// leitura dos ciclos do lar (dezenas de linhas) e um lote (total do ciclo, total do ano, lista com LIMIT, cartões e
+// categorias do lar), pelo índice do ciclo; nada cresce além dos doze ciclos do ano e da lista dos ciclos.
 
 export type FiltrosDosGastos = { type: TipoDoGasto | null; categoryId: string | null; cardId: string | null };
 
@@ -19,9 +20,9 @@ const SQL_CICLOS = `SELECT c.key AS key, c.starts_on AS starts_on, c.ends_on AS 
     AND EXISTS (SELECT 1 FROM transactions AS t WHERE t.household_id = c.household_id AND t.cycle_key = c.key AND ${COUNTS_SQL})
   ORDER BY c.key`;
 
-// Cada filtro nulo não filtra. A categoria pega a própria e as filhas. Binds: household_id, cycle_key, tipo ×2,
-// categoria ×3, cartão ×3.
-const FILTRO_SQL = `t.household_id = ? AND t.cycle_key = ? AND ${GASTOU_SQL}
+// Cada filtro nulo não filtra. A categoria pega a própria e as filhas. Binds: household_id, primeiro e último
+// cycle_key, tipo ×2, categoria ×3, cartão ×3.
+const FILTRO_SQL = `t.household_id = ? AND t.cycle_key BETWEEN ? AND ? AND ${GASTOU_SQL}
   AND (? IS NULL OR COALESCE(t.spend_type, 'prazeres') = ?)
   AND (? IS NULL OR t.category_id = ? OR t.category_id IN
     (SELECT f.id FROM categories AS f WHERE f.parent_id = ? AND f.household_id = t.household_id))
@@ -73,6 +74,7 @@ const rotuloDoCartao = (bank: string | null, last4: string | null): string =>
 // "Nubank final 2393" no cartão; "Pix · Inter" na conta.
 export function canalDaLinha(l: Pick<Linha, "card_id" | "last4" | "bank" | "movement">): string {
   if (l.card_id !== null) return rotuloDoCartao(l.bank, l.last4);
+  if (l.bank === BANCO_MANUAL) return l.bank;
   const movimento = ROTULO_DO_MOVIMENTO[l.movement] ?? (l.movement === "estorno" ? "Estorno" : "Conta");
   return l.bank ? `${movimento} · ${l.bank}` : movimento;
 }
@@ -94,9 +96,11 @@ export async function listCycleSpending(
   const ciclo = ciclos[indice];
   if (ciclo === undefined) return null;
   const { type, categoryId, cardId } = filtros;
-  const binds = [
+  const ano = ciclo.key.slice(0, 4);
+  const binds = (de: string, ate: string) => [
     householdId,
-    ciclo.key,
+    de,
+    ate,
     type,
     type,
     categoryId,
@@ -106,9 +110,10 @@ export async function listCycleSpending(
     cardId,
     cardId,
   ];
-  const [total, lista, cartoes, categorias] = await c.batch([
-    c.prepare(SQL_TOTAL).bind(...binds),
-    c.prepare(SQL_LISTA).bind(...binds),
+  const [total, noAno, lista, cartoes, categorias] = await c.batch([
+    c.prepare(SQL_TOTAL).bind(...binds(ciclo.key, ciclo.key)),
+    c.prepare(SQL_TOTAL).bind(...binds(`${ano}-01`, `${ano}-12`)),
+    c.prepare(SQL_LISTA).bind(...binds(ciclo.key, ciclo.key)),
     c.prepare(SQL_CARTOES).bind(householdId),
     c.prepare(SQL_CATEGORIAS).bind(householdId, householdId, ciclo.key),
   ]);
@@ -120,6 +125,7 @@ export async function listCycleSpending(
     nextCycleKey: ciclos[indice + 1]?.key ?? null,
     totalCents: t.cents,
     count: t.n,
+    year: { year: ano, totalCents: ((noAno?.results?.[0] ?? { cents: 0 }) as { cents: number }).cents },
     items: ((lista?.results ?? []) as Linha[]).map((l) => ({
       id: l.id,
       name: displayName({

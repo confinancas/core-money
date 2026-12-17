@@ -169,6 +169,13 @@
       "when": 1797515318003,
       "tag": "0023_base-do-salario",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797541258948,
+      "tag": "0024_categoria-impostos",
+      "breakpoints": true
     }
   ]
 }

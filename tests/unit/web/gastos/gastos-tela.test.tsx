@@ -35,6 +35,7 @@ const resposta: Resposta = {
   nextCycleKey: "2026-10",
   totalCents: 4500,
   count: 2,
+  year: { year: "2026", totalCents: 45_000 },
   items: [
     {
       id: "t1",

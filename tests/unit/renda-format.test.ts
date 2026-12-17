@@ -6,6 +6,7 @@ import {
   linhaDoPendente,
   mostraFicouEmDolar,
   parteDaRenda,
+  passouDoQueFicou,
   podeConfirmar,
   podeFicarTudoEmDolar,
   proporcoesDaBarra,
@@ -45,6 +46,7 @@ const renda = (extras: Partial<RendaDoCiclo> = {}): RendaDoCiclo => ({
   expectedBrlCents: 500_000,
   broughtCents: 0,
   keptCents: 0,
+  paidCents: 0,
   fx: null,
   fxPending: false,
   receipts: [],
@@ -175,6 +177,12 @@ describe("subtítulo e botões do cartão", () => {
     expect(mostraFicouEmDolar({ ...usd, received: true, fx })).toBe(true);
     expect(mostraFicouEmDolar({ ...usd, received: true, fx: null, fxPending: true })).toBe(false);
     expect(mostraFicouEmDolar({ ...usd, received: true, fx, keptUsdIsInvestment: false })).toBe(false);
+  });
+  it("despesas pagas direto dele avisam quando passam do que ficou em dólar no ciclo", () => {
+    const usd = renda({ currency: "USD", expectedBrlCents: 1_100_000, broughtCents: 400_000 });
+    expect(passouDoQueFicou({ ...usd, paidCents: 700_000 })).toBe(false);
+    expect(passouDoQueFicou({ ...usd, paidCents: 700_001 })).toBe(true);
+    expect(passouDoQueFicou({ ...usd, paidCents: 700_001, expectedBrlCents: null })).toBe(false);
   });
   it("Desfazer do subtítulo: só renda em real manual com recebimento manual", () => {
     const manual = recibo({ manual: true, transactionId: null });

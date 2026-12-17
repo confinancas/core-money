@@ -164,6 +164,7 @@ export function entradaDoCiclo(resposta: {
     currency: string;
     amountCents: number;
     keptUsdIsInvestment: boolean;
+    paidCents: number;
     receipts: { amountCents: number; extraCents: number }[];
     fx: { rateE4: number } | null;
   }[];
@@ -179,6 +180,7 @@ export function entradaDoCiclo(resposta: {
         recebidoCents: renda.receipts.reduce((soma, r) => soma + r.amountCents - r.extraCents, 0),
         recebimentos: renda.receipts.length,
         fxRate: renda.fx?.rateE4 ?? null,
+        pagoCents: renda.paidCents,
       }),
     ),
   };

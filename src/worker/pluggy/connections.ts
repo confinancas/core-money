@@ -20,6 +20,7 @@ import type { Env } from "../env";
 import { decryptSecret, encryptSecret } from "../security/crypto";
 import { enqueueSlice } from "../sync/enqueue";
 import { startRun } from "../sync/runs";
+import { idDoManual } from "../transactions/manual-id";
 import { apagarApiKey } from "./api-key-cache";
 import { createPluggyClient, type PluggyClient } from "./client";
 import { PluggyError } from "./errors";
@@ -108,7 +109,7 @@ async function buscarConexao(ctx: ContextoDeConexao, connectionId: string): Prom
     .from(pluggyConnections)
     .where(and(eq(pluggyConnections.id, connectionId), eq(pluggyConnections.householdId, ctx.householdId)))
     .limit(1);
-  if (!linha) throw new ConexaoNaoEncontradaError();
+  if (!linha || linha.id === idDoManual(ctx.householdId)) throw new ConexaoNaoEncontradaError();
   return linha;
 }
 
@@ -442,14 +443,15 @@ export async function replaceKeys(
   ]);
 }
 
-// Lista do lar: uma consulta com junção (conexões na ordem de criação, e os bancos de cada uma). Sem chaves na resposta.
+// Lista do lar: uma consulta com junção (conexões na ordem de criação, e os bancos de cada uma). Sem chaves na resposta. A
+// conexão interna das despesas lançadas à mão (TASK-0223) não aparece.
 const SQL_CONEXOES = `
 SELECT c.id AS connection_id, c.label, c.cpf_masked, c.client_id_enc, c.client_secret_enc,
        b.id AS bank_id, b.institution_name, b.institution_color, b.consent_expires_at, b.status,
        b.disconnected_at, b.last_sync_at
 FROM pluggy_connections c
 LEFT JOIN bank_items b ON b.connection_id = c.id
-WHERE c.household_id = ?1
+WHERE c.household_id = ?1 AND c.id <> ?2
 ORDER BY c.created_at, c.id, b.created_at, b.id`;
 
 type LinhaDaLista = {
@@ -468,7 +470,10 @@ type LinhaDaLista = {
 };
 
 export async function listConnections(db: Db, householdId: string): Promise<ConnectionsResponse> {
-  const { results } = await db.$client.prepare(SQL_CONEXOES).bind(householdId).all<LinhaDaLista>();
+  const { results } = await db.$client
+    .prepare(SQL_CONEXOES)
+    .bind(householdId, idDoManual(householdId))
+    .all<LinhaDaLista>();
   const porId = new Map<string, ConnectionDto>();
   for (const linha of results) {
     let conexao = porId.get(linha.connection_id);

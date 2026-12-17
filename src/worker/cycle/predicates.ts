@@ -13,8 +13,9 @@ const listaSql = (valores: readonly string[]): string => valores.map((valor) => 
 
 export const CYCLE_OUTFLOW_SQL = `(${COUNTS_SQL}) AND ((t.amount_cents < 0 AND t.movement IN (${listaSql(SAIDAS_DO_CICLO)})) OR t.movement = 'estorno')`;
 
-// O gasto do anel: Metas e Investimentos são dinheiro guardado. Tipo nulo conta como prazeres.
-export const SPENT_IN_LIMIT_SQL = `(${CYCLE_OUTFLOW_SQL}) AND COALESCE(t.spend_type, 'prazeres') NOT IN (${listaSql(TIPOS_FORA_DO_LIMITE)})`;
+// O gasto do anel: Metas e Investimentos são dinheiro guardado. Tipo nulo conta como prazeres. A despesa paga direto de um
+// salário em dólar (fixed_income_id numa saída, TASK-0223) também fica fora: a base do limite já desconta ela.
+export const SPENT_IN_LIMIT_SQL = `(${CYCLE_OUTFLOW_SQL}) AND t.fixed_income_id IS NULL AND COALESCE(t.spend_type, 'prazeres') NOT IN (${listaSql(TIPOS_FORA_DO_LIMITE)})`;
 
 export type LinhaDeGasto = {
   movement: string;
@@ -22,6 +23,7 @@ export type LinhaDeGasto = {
   hidden: number;
   removed_at: string | null;
   spend_type: string | null;
+  fixed_income_id: string | null;
 };
 
 const SAIDAS = new Set<string>(SAIDAS_DO_CICLO);
@@ -37,5 +39,9 @@ export function isCycleOutflow(linha: LinhaDeGasto): boolean {
 }
 
 export function isSpentInLimit(linha: LinhaDeGasto): boolean {
-  return isCycleOutflow(linha) && !FORA_DO_LIMITE.has(linha.spend_type ?? "prazeres");
+  return (
+    isCycleOutflow(linha) &&
+    linha.fixed_income_id === null &&
+    !FORA_DO_LIMITE.has(linha.spend_type ?? "prazeres")
+  );
 }

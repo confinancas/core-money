@@ -1,3 +1,4 @@
+import type { CorpoDaDespesa, DespesaLancada } from "../../shared/api/manual-expenses";
 import {
   type CorpoDoPatch,
   type DetalheDaCompra,
@@ -21,6 +22,13 @@ export async function patchTransaction(transacaoId: string, corpo: CorpoDoPatch)
   });
   return DetalheDaCompraSchema.parse(resposta);
 }
+
+// Despesa lançada à mão (TASK-0223): cria, e apaga (só ela; a do banco não se apaga).
+export const lancarDespesa = (despesa: CorpoDaDespesa): Promise<DespesaLancada> =>
+  apiEnviar<DespesaLancada>("/api/transactions", "POST", despesa);
+
+export const apagarDespesa = (transacaoId: string): Promise<void> =>
+  apiFetch<void>(`/api/transactions/${encodeURIComponent(transacaoId)}`, { method: "DELETE" });
 
 // Usar o nome nas próximas da mesma chave (estabelecimento, na compra): cria ou mescla a regra só com o nome.
 export function criarRegraDoNome(transacaoId: string, nome: string): Promise<unknown> {

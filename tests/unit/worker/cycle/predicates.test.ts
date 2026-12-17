@@ -30,6 +30,7 @@ const linha = (extra: Partial<LinhaDeGasto>): LinhaDeGasto => ({
   hidden: 0,
   removed_at: null,
   spend_type: null,
+  fixed_income_id: null,
   ...extra,
 });
 
@@ -74,6 +75,12 @@ describe("predicados: contam nos cálculos, saída do ciclo e gasto do anel", ()
     expect(isSpentInLimit(linha({ spend_type: "fixos" }))).toBe(true);
     expect(isSpentInLimit(linha({ spend_type: null }))).toBe(true);
     expect(isSpentInLimit(linha({ spend_type: "prazeres" }))).toBe(true);
+  });
+
+  it("despesa paga direto de um salário em dólar: conta na saída do ciclo, fora do anel (TASK-0223)", () => {
+    expect(isCycleOutflow(linha({ movement: "outro", fixed_income_id: "f1" }))).toBe(true);
+    expect(isSpentInLimit(linha({ movement: "outro", fixed_income_id: "f1" }))).toBe(false);
+    expect(SPENT_IN_LIMIT_SQL).toContain("t.fixed_income_id IS NULL");
   });
 
   it("o predicado do gasto do anel é a saída do ciclo e o tipo fora dele, a matriz inteira", () => {

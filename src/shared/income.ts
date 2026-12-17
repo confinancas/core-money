@@ -80,6 +80,8 @@ export type RendaNoCiclo = {
   fxRate: number | null;
   // Previsto congelado pela fotografia do ciclo seguinte (TASK-0803); sem ele, vale o cálculo de hoje.
   previstoCongeladoCents?: number;
+  // Despesas do ciclo pagas direto desta renda, em dólar, antes de o dinheiro chegar às contas do casal (TASK-0223).
+  pagoCents?: number;
 };
 
 export type ResumoDaRenda = {
@@ -89,6 +91,8 @@ export type ResumoDaRenda = {
   expectedBrlCents: number | null;
   broughtCents: number;
   keptCents: number;
+  // A parte do previsto que pagou despesas. Conta na renda do ciclo, mas não é dinheiro guardado nem base do limite.
+  paidCents: number;
   fxPending: boolean;
   contribuiCents: number;
 };
@@ -98,12 +102,14 @@ export type ResumoDoCiclo = {
   brazilSalariesCents: number;
   variableCents: number;
   keptUsdInvestedCents: number;
+  paidFromUsdCents: number;
   totalCents: number;
 };
 
 // Renda do ciclo (pura). Real: contribui o trazido. Dólar sem recebimento: contribui 0 e "ainda não caiu". Dólar com
 // recebimento e sem cotação: contribui o trazido, com fxPending. Dólar com cotação: contribui o trazido mais o que
-// ficou (previsto em reais menos o trazido, nunca negativo, e só se o que fica é Investimento).
+// ficou (previsto em reais menos o trazido e menos o que pagou despesas, nunca negativo, e só se o que fica é
+// Investimento).
 export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCents: number): ResumoDoCiclo {
   const fixedIncomes = rendas.map((renda): ResumoDaRenda => {
     const received = renda.recebimentos > 0;
@@ -116,6 +122,7 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
         expectedBrlCents: renda.previstoCongeladoCents ?? renda.amountCents,
         broughtCents: trazido,
         keptCents: 0,
+        paidCents: 0,
         fxPending: false,
         contribuiCents: trazido,
       };
@@ -128,13 +135,16 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
         expectedBrlCents: null,
         broughtCents: received ? trazido : 0,
         keptCents: 0,
+        paidCents: 0,
         fxPending: received,
         contribuiCents: received ? trazido : 0,
       };
     }
 
     const previsto = renda.previstoCongeladoCents ?? usdToBrlCents(renda.amountCents, renda.fxRate);
-    const ficou = received && renda.keptUsdIsInvestment ? Math.max(0, previsto - trazido) : 0;
+    const fora = received ? Math.max(0, previsto - trazido) : 0;
+    const pago = Math.min(fora, renda.pagoCents ?? 0);
+    const ficou = renda.keptUsdIsInvestment ? fora - pago : 0;
     const trazidoNaRenda = received ? trazido : 0;
     return {
       id: renda.id,
@@ -142,6 +152,7 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
       expectedBrlCents: previsto,
       broughtCents: trazidoNaRenda,
       keptCents: ficou,
+      paidCents: pago,
       fxPending: false,
       contribuiCents: trazidoNaRenda + ficou,
     };
@@ -149,12 +160,14 @@ export function summarizeCycleIncome(rendas: readonly RendaNoCiclo[], variableCe
 
   const brazilSalariesCents = fixedIncomes.reduce((soma, renda) => soma + renda.broughtCents, 0);
   const keptUsdInvestedCents = fixedIncomes.reduce((soma, renda) => soma + renda.keptCents, 0);
+  const paidFromUsdCents = fixedIncomes.reduce((soma, renda) => soma + renda.paidCents, 0);
   return {
     fixedIncomes,
     brazilSalariesCents,
     variableCents,
     keptUsdInvestedCents,
-    totalCents: brazilSalariesCents + variableCents + keptUsdInvestedCents,
+    paidFromUsdCents,
+    totalCents: brazilSalariesCents + variableCents + keptUsdInvestedCents + paidFromUsdCents,
   };
 }
 
@@ -292,6 +305,8 @@ export type RendaDoCiclo = {
   expectedBrlCents: number | null;
   broughtCents: number;
   keptCents: number;
+  // Tudo o que foi lançado como pago direto desta renda no ciclo.
+  paidCents: number;
   fx: { rateE4: number; rate: string; date: string } | null;
   fxPending: boolean;
   receipts: ReciboDaRenda[];
@@ -307,6 +322,7 @@ export type RendaDoCicloResposta = {
   brazilSalariesCents: number;
   variableCents: number;
   keptUsdInvestedCents: number;
+  paidFromUsdCents: number;
   fixedIncomes: RendaDoCiclo[];
   // Só em GET /api/cycle/income: os ciclos vizinhos (o seguinte, até o de hoje).
   prevCycleKey?: string | null;

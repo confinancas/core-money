@@ -39,6 +39,8 @@ const BASE: DetalheDaCompra = {
   cycle: { key: "2026-10", startsOn: "2026-10-11", endsOn: "2026-11-10" },
   counterparty: null,
   origin: null,
+  manual: false,
+  paidFromIncome: null,
   cardWouldAccept: false,
   isCardPayment: false,
   fixedBill: null,
@@ -57,6 +59,9 @@ describe("formaDaCompra", () => {
     expect(formaDaCompra(com({ movement: "debito", card: null, bill: null }))).toBe("Débito");
     expect(formaDaCompra(com({ movement: "boleto", card: null, bill: null }))).toBe("Boleto");
     expect(formaDaCompra(com({ movement: "outro", card: null, bill: null }))).toBe("Saída");
+    expect(formaDaCompra(com({ movement: "outro", card: null, bill: null, manual: true }))).toBe(
+      "Lançada à mão",
+    );
   });
 });
 

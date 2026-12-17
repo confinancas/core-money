@@ -20,10 +20,10 @@ export const caminhoDoPix = (transactionId: string, opcao?: OpcaoDoAtalho): stri
   `/pix-recebido/${encodeURIComponent(transactionId)}${opcao ? `?opcao=${opcao}` : ""}`;
 
 // Larguras da barra em porcentagem inteira, pelo maior resto, somando 100. Total zero: tudo zero (barra vazia).
-export function proporcoesDaBarra(brasil: number, variavel: number, dolar: number): [number, number, number] {
-  const valores = [brasil, variavel, dolar].map((valor) => Math.max(0, valor));
+export function proporcoesDaBarra(...cents: number[]): number[] {
+  const valores = cents.map((valor) => Math.max(0, valor));
   const total = valores.reduce((soma, valor) => soma + valor, 0);
-  if (total === 0) return [0, 0, 0];
+  if (total === 0) return valores;
   const trechos = valores.map((valor, indice) => {
     const exato = (valor * 100) / total;
     return { indice, valor, inteiro: Math.floor(exato), resto: exato - Math.floor(exato) };
@@ -36,8 +36,7 @@ export function proporcoesDaBarra(brasil: number, variavel: number, dolar: numbe
       faltam -= 1;
     }
   }
-  const [a, b, c] = trechos.map((trecho) => trecho.inteiro);
-  return [a ?? 0, b ?? 0, c ?? 0];
+  return trechos.map((trecho) => trecho.inteiro);
 }
 
 const SUBTIPOS: Record<string, string> = {
@@ -175,6 +174,11 @@ export const podeConfirmar = (renda: RendaDoCiclo): boolean => renda.arrival ===
 
 export const podeFicarTudoEmDolar = (renda: RendaDoCiclo): boolean =>
   renda.currency === "USD" && renda.arrival !== "manual" && !renda.received && renda.keptUsdIsInvestment;
+
+// As despesas pagas direto dele são mais do que o salário deixou em dólar no ciclo (TASK-0223).
+export const passouDoQueFicou = (renda: RendaDoCiclo): boolean =>
+  renda.expectedBrlCents !== null &&
+  renda.paidCents > Math.max(0, renda.expectedBrlCents - renda.broughtCents);
 
 export const mostraFicouEmDolar = (renda: RendaDoCiclo): boolean =>
   renda.currency === "USD" && renda.received && renda.fx !== null && renda.keptUsdIsInvestment;

@@ -1,3 +1,4 @@
+import { BANCO_MANUAL } from "../../../shared/api/manual-expenses";
 import type { DetalheDaCompra } from "../../../shared/api/transactions";
 import { daysBetween } from "../../../shared/cycle";
 import { formatDayMonth, monthNamePt, weekdayPt } from "../../../shared/format/dates";
@@ -58,6 +59,7 @@ export function tiposDaCompra(cartao: boolean) {
 
 // Forma de pagamento: "Crédito à vista", "Crédito parcelado · parcela k de n", "Estorno", ou o nome do movimento.
 export function formaDaCompra(detalhe: DetalheDaCompra): string {
+  if (detalhe.manual) return BANCO_MANUAL;
   if (detalhe.movement === "estorno") return "Estorno";
   if (detalhe.card !== null) {
     if (detalhe.installment !== null) {

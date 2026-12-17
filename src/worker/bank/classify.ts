@@ -1,6 +1,7 @@
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import type { Db } from "../db/client";
 import { applyDefaultSpendTypeStmt, temTipoPadrao } from "../spend-types/derive";
+import { idDoManualSql } from "../transactions/manual-id";
 import {
   type ContextoClassificacao,
   classify,
@@ -19,6 +20,10 @@ const MARGEM_LEITURA = 10;
 const MARGEM_PAR = 5;
 // Conciliação: as linhas dos últimos 15 dias são reclassificadas; a leitura cobre 5 dias a mais no futuro.
 const DIAS_CONCILIACAO = 15;
+
+// A despesa lançada à mão não veio do banco: se entrasse na leitura, faria par com uma entrada ou com um pagamento de
+// fatura de mesmo valor, e a saída verdadeira voltaria a contar como gasto (TASK-0223).
+const SO_DO_BANCO = `bank_item_id <> ${idDoManualSql("household_id")}`;
 
 const COLUNAS = `id, account_id, card_id, movement, movement_original, movement_locked, hidden, removed_at,
   categorized_by, categorized_at, rule_id, income_kind, income_subtype, local_date, amount_cents, original_description,
@@ -60,7 +65,7 @@ export const SQL_CANDIDATAS_DA_JANELA = `WITH lote AS MATERIALIZED (
     SELECT t.local_date AS local_date, ABS(t.amount_cents) AS valor
     FROM json_each(?) AS j CROSS JOIN transactions AS t ON t.id = j.value
   )
-  SELECT ${COLUNAS} FROM transactions WHERE household_id = ? AND removed_at IS NULL
+  SELECT ${COLUNAS} FROM transactions WHERE household_id = ? AND removed_at IS NULL AND ${SO_DO_BANCO}
     AND local_date BETWEEN date((SELECT MIN(local_date) FROM lote), ?) AND date((SELECT MAX(local_date) FROM lote), ?)
     AND ABS(amount_cents) IN (SELECT valor FROM lote)`;
 
@@ -68,7 +73,7 @@ function comandoDaJanela(db: Db, householdId: string, janela: Janela): D1Prepare
   if (janela.tipo === "faixa") {
     return db.$client
       .prepare(
-        `SELECT ${COLUNAS} FROM transactions WHERE household_id = ? AND removed_at IS NULL AND local_date BETWEEN ? AND ?`,
+        `SELECT ${COLUNAS} FROM transactions WHERE household_id = ? AND removed_at IS NULL AND ${SO_DO_BANCO} AND local_date BETWEEN ? AND ?`,
       )
       .bind(householdId, janela.de, janela.ate);
   }

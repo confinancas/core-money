@@ -6,6 +6,8 @@ import { formaDaCompra, textoDaFatura, textoDoCiclo } from "./view-model";
 export function DetailRows({ detalhe }: { detalhe: DetalheDaCompra }) {
   const linhas: { rotulo: string; valor: string }[] = [{ rotulo: "Forma", valor: formaDaCompra(detalhe) }];
   if (detalhe.card !== null) linhas.push({ rotulo: "Fatura", valor: textoDaFatura(detalhe.bill) });
+  if (detalhe.paidFromIncome !== null)
+    linhas.push({ rotulo: "Paga direto do salário", valor: detalhe.paidFromIncome });
   linhas.push({ rotulo: "Conta no ciclo", valor: textoDoCiclo(detalhe.cycle) });
 
   return (
@@ -20,7 +22,7 @@ export function DetailRows({ detalhe }: { detalhe: DetalheDaCompra }) {
         </div>
       ))}
       <div className="flex flex-col gap-1 py-3">
-        <p className="text-[13px] text-ink-3">Descrição do banco</p>
+        <p className="text-[13px] text-ink-3">{detalhe.manual ? "Descrição" : "Descrição do banco"}</p>
         <p className="break-words text-[14px] font-extrabold text-ink">{detalhe.originalDescription}</p>
       </div>
     </Card>
