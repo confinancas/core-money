@@ -3,8 +3,9 @@ import { useSearchParams } from "react-router";
 import { FILTROS_DA_FILA, type FiltroDaFila } from "../../shared/para-categorizar";
 import { fetchQueue, type LinhaDaFila } from "../api/categorization";
 
-// Modo fila (TASK-0404): "1 de 8 para categorizar" e "Salvar e ir para o próximo". A fila é a da TASK-0304 (filtro todos,
-// local_date desc e id desc). nextInQueue e withQueueParam são puros e também servem à TASK-0401 e à TASK-0903.
+// Modo fila (TASK-0404): "1 de 8 para categorizar" e "Salvar e ir para o próximo". A fila é a da TASK-0304 (local_date
+// desc e id desc), na aba de onde a pessoa veio (TASK-0220). nextInQueue e withQueueParam são puros e também servem à
+// TASK-0401 e à TASK-0903.
 
 export type ItemDaFila = { transactionId: string; localDate: string; detailPath: string };
 
@@ -48,7 +49,7 @@ export function withQueueParam(detailPath: string, filtro: FiltroDaFila = "todos
   return `${detailPath}${detailPath.includes("?") ? "&" : "?"}${param}`;
 }
 
-// Lê a fila (uma página de 50 por vez, até 4 páginas) e acha o item atual. position é null quando ele já não está na fila.
+// Lê a aba da fila (uma página de 50 por vez, até 4 páginas) e acha o item atual. position é null quando ele já não está na fila.
 export type EstadoDaFila = {
   total: number;
   position: number | null;
@@ -58,14 +59,18 @@ export type EstadoDaFila = {
 
 const MAXIMO_DE_PAGINAS = 4;
 
-export async function lerFila(transactionId: string, localDate: string | null = null): Promise<EstadoDaFila> {
+export async function lerFila(
+  transactionId: string,
+  localDate: string | null = null,
+  filtro: FiltroDaFila = "todos",
+): Promise<EstadoDaFila> {
   const todos: ItemDaFila[] = [];
   let total = 0;
   let cursor: string | undefined;
   let posicao: number | null = null;
   for (let pagina = 0; pagina < MAXIMO_DE_PAGINAS; pagina++) {
-    const resposta = await fetchQueue("todos", cursor);
-    total = resposta.counts.todos;
+    const resposta = await fetchQueue(filtro, cursor);
+    total = resposta.counts[filtro];
     for (const linha of resposta.items as LinhaDaFila[]) {
       todos.push({
         transactionId: linha.transactionId,
@@ -101,23 +106,23 @@ export function useQueueNavigation(transactionId: string, ativo: boolean, localD
     // Espera o detalhe (o localDate do item) para saber até onde ler.
     if (!ativo || localDate === null) return null;
     try {
-      const lido = await lerFila(transactionId, localDate);
+      const lido = await lerFila(transactionId, localDate, filtro);
       setEstado(lido);
       return lido;
     } catch {
       return null;
     }
-  }, [ativo, transactionId, localDate]);
+  }, [ativo, transactionId, localDate, filtro]);
 
   useEffect(() => {
     void recarregar();
   }, [recarregar]);
 
-  // Devolve o caminho do próximo item, que é o primeiro depois do atual na ordem da fila (localDate é o do detalhe: o
+  // Devolve o caminho do próximo item da mesma aba, que é o primeiro depois do atual na ordem da fila (localDate é o do detalhe: o
   // item que já saiu da fila não está na lista). Quem chama navega; sem próximo, o caminho é a fila (estado vazio da 0304).
   const proximoCaminho = useCallback(
     async (localDate: string): Promise<string> => {
-      const pagina = await fetchQueue("todos");
+      const pagina = await fetchQueue(filtro);
       const itens = pagina.items.map((linha) => ({
         transactionId: linha.transactionId,
         localDate: linha.localDate,
