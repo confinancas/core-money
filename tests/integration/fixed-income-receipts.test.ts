@@ -398,6 +398,8 @@ describe("cenário 16: renda excluída", () => {
       forma: "auto",
       texto: "SALARIO",
     });
+    // Dois ciclos atrás, também pelo extrato: é histórico, e excluir a renda não o devolve à fila (TASK-0219).
+    const historica = await entrarPeloExtrato(lar, "SALARIO DE ANTES", 400000, "2026-09-05");
     const transacao = await entrarPeloExtrato(lar, "SALARIO EMPRESA X", 500000, "2026-11-05");
     await env.DB.prepare(
       `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on, confirmed_by)
@@ -417,6 +419,10 @@ describe("cenário 16: renda excluída", () => {
     expect(
       await contar("SELECT COUNT(*) AS total FROM fixed_income_receipts WHERE cycle_key = ?", CICLO_DE_HOJE),
     ).toBe(0);
+    expect(await linhaDaTransacao(historica)).toMatchObject({
+      income_kind: "parte_salario",
+      fixed_income_id: rendaId,
+    });
 
     const antigo = await computeCycleIncome(createDb(env.DB, newMeter()), lar.householdId, CICLO_ANTERIOR);
     expect(antigo?.brazilSalariesCents).toBe(300000);
@@ -630,6 +636,7 @@ describe("rodada 2: a janela do recasamento é o ciclo atual e os 12 anteriores 
       forma: "auto",
       texto: "SALARIO",
     });
+    await ensureCalendar(createDb(env.DB, newMeter()), lar.householdId, "2025-10-01", "2026-11-30");
     // Ciclo anterior (2026-09): a entrada de 05/10.
     const anterior = await entrarPeloExtrato(lar, "SALARIO EMPRESA X", 300000, "2026-10-05");
     // Treze ciclos atrás (2025-09): uma entrada ligada à renda pelo extrato, de 05/10/2025.
@@ -844,8 +851,8 @@ describe("rodada 3: o recasamento só casa a entrada boa (filtros de ciclo, ocul
     });
     // Treze ciclos atrás (05/10/2025 cai no ciclo 2025-09): tem o texto, mas está fora dos 13 ciclos recasados.
     const antiga = await entrarPeloExtrato(lar, "SALARIO ANTIGO", 300000, "2025-10-05");
-    // Dois ciclos atrás: entra, porque a média do limite olha os 12 ciclos anteriores (TASK-0219).
-    const historica = await entrarPeloExtrato(lar, "SALARIO DE ANTES", 300000, "2026-09-05");
+    // Doze ciclos atrás, o mais antigo que a média do limite olha (TASK-0219): entra.
+    const historica = await entrarPeloExtrato(lar, "SALARIO DE ANTES", 300000, "2025-11-05");
     // Entrada oculta com o texto da renda.
     const oculta = await entrarPeloExtrato(lar, "SALARIO OCULTO", 300000, "2026-11-05");
     await env.DB.prepare("UPDATE transactions SET hidden = 1 WHERE id = ?").bind(oculta).run();

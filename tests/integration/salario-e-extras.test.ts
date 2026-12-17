@@ -11,6 +11,7 @@ import {
   dbDeTeste,
   linhaDa,
   prepararCiclos,
+  sugerir,
 } from "./helpers/pix-recebido";
 import { AGORA, criarLar, inserirTransacao, type Lar, receberSalario } from "./helpers/regras";
 
@@ -135,6 +136,30 @@ describe("lembrar um depósito sem contraparte, pelo texto do extrato", () => {
 
     const tela = await chamar(app, "GET", rota(deposito));
     expect(tela.corpo.rule.id).toBe(gravou.corpo.rule.id);
+  });
+});
+
+describe("aceitar a sugestão de salário na fila alcança o histórico", () => {
+  it("o histórico é classificado, fica fora dos iguais da resposta, e desfazer a entrada o devolve", async () => {
+    const lar = await criarLar();
+    await prepararCiclos(lar);
+    const renda = await criarRenda(lar, "[TEST] Salário");
+    const aceita = await criarDeposito(lar, 600_000, "[TEST] PAGTO SALARIO");
+    const historico = await criarDeposito(lar, 450_000, "[TEST] PAGTO SALARIO", { backfill: true });
+    await sugerir(aceita, { kind: "parte_salario", rendaId: renda });
+    const app = appDoLar(lar);
+
+    const aceite = await chamar(app, "POST", "/api/categorization/accept", { transactionIds: [aceita] });
+    expect(aceite.corpo.accepted).toMatchObject([{ transactionId: aceita }]);
+    expect(aceite.corpo.alsoResolved).toEqual([]);
+    expect(await linhaDa(historico)).toMatchObject({ income_kind: "parte_salario", fixed_income_id: renda });
+
+    await chamar(app, "POST", "/api/categorization/undo", {
+      items: [{ transactionId: aceita, categoryId: null }],
+    });
+    expect((await linhaDa(historico))?.income_kind).toBeNull();
+    const sobra = await env.DB.prepare("SELECT COUNT(*) AS n FROM fixed_income_receipts").first();
+    expect(sobra).toEqual({ n: 0 });
   });
 });
 

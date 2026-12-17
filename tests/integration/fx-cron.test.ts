@@ -294,7 +294,7 @@ describe("limite de buscas", () => {
 // Rodada 2 (TASK-0902): o cron lê o par inteiro, só aceita a resposta de sucesso, não busca dia futuro e conta no
 // medidor de quem o chama. O Banco Central é falso.
 describe("rodada 2: o cron lê o par inteiro (F1)", () => {
-  it("um par com uma parte fora da janela de 100 dias não é buscado nem regravado", async () => {
+  it("um par com uma parte fora da janela de 430 dias não é buscado nem regravado", async () => {
     const lar = await criarLar();
     const rendaId = await criarRendaEmDolar(lar, "[TEST] Salário em dólar", "[TEST] PAGADORA EXTERIOR");
     await entrarPeloExtrato(lar, "[TEST] PAGADORA EXTERIOR PARTE 1", 400000, "2026-10-13");
@@ -306,15 +306,28 @@ describe("rodada 2: o cron lê o par inteiro (F1)", () => {
       .bind(rendaId)
       .run();
 
-    // 22/01/2027: 13/10 saiu da janela de 100 dias; 27/10 ainda está nela.
+    // 22/12/2027: 13/10/2026 saiu da janela de 430 dias; 27/10/2026 ainda está nela.
     const bcb = bcbFalso(() => ptax([["2026-10-27", 5.8]]));
-    const resultado = await fillPendingFxRates(env, deps(bcb.fetch, new Date("2027-01-22T12:00:00Z")));
+    const resultado = await fillPendingFxRates(env, deps(bcb.fetch, new Date("2027-12-22T12:00:00Z")));
 
     expect(resultado.pendentes).toBe(0);
     expect(bcb.chamadas).toEqual([]);
     expect((await cotacoesDoPar(rendaId, "2026-10")).results).toEqual([
       { fx_rate: 55000, fx_date: "2026-10-13" },
       { fx_rate: 55000, fx_date: "2026-10-13" },
+    ]);
+  });
+});
+
+describe("o recebimento em dólar do histórico ganha cotação (TASK-0219)", () => {
+  it("um recebimento de 12 ciclos atrás é buscado, porque entra na média do limite", async () => {
+    const lar = await criarLar();
+    const rendaId = await criarRendaEmDolar(lar, "[TEST] Salário em dólar", "[TEST] PAGADORA EXTERIOR");
+    await entrarPeloExtrato(lar, "[TEST] PAGADORA EXTERIOR ANTIGA", 400000, "2025-11-05");
+    const bcb = bcbFalso(() => ptax([["2025-11-05", 5.4]]));
+    await fillPendingFxRates(env, deps(bcb.fetch));
+    expect((await cotacoesDoPar(rendaId, "2025-10")).results).toEqual([
+      { fx_rate: 54000, fx_date: "2025-11-05" },
     ]);
   });
 });

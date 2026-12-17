@@ -247,8 +247,11 @@ export function categorizacaoRoutes(
         for (const igual of (resultadosDasEntradas[dosIguais]?.results ?? []) as {
           id: string;
           rule_id: string | null;
+          is_backfill: number;
         }[]) {
           resolvidasPorIguais.add(igual.id);
+          // O histórico nunca esteve na fila: fica fora do "+ N iguais" (o desfazer da entrada já o devolve).
+          if (igual.is_backfill === 1 && !lista.includes(igual.id)) continue;
           iguaisDeEntrada.push({ transactionId: igual.id, categoryId: null, ruleId: igual.rule_id });
         }
       }

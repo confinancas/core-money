@@ -357,7 +357,7 @@ export function iguaisDaRegraStmts(
           hidden = CASE WHEN ? = 1 THEN 1 ELSE t.hidden END,
           hidden_reason = CASE WHEN ? = 1 THEN 'reembolso_terceiros' ELSE t.hidden_reason END
         WHERE ${cand}
-        RETURNING id, rule_id`,
+        RETURNING id, rule_id, is_backfill`,
       )
       .bind(
         INCOME_OPTIONS[classificacao.option].incomeKind,

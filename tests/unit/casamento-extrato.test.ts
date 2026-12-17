@@ -12,7 +12,12 @@ describe("casaRendaPeloExtrato", () => {
 
   it("'salari' pega o salário e o adiantamento, e deixa férias e 13º para classificar (TASK-0219)", () => {
     const rendas = [{ id: "clt", statementText: "salari" }];
-    for (const texto of ["PAGTO SALARIO", "PAGTO ADIANT SALARIAL", "Pagto Salários", "Adiantamento Salarial"]) {
+    for (const texto of [
+      "PAGTO SALARIO",
+      "PAGTO ADIANT SALARIAL",
+      "Pagto Salários",
+      "Adiantamento Salarial",
+    ]) {
       expect(casaRendaPeloExtrato(`[TEST] ${texto}`, rendas), texto).toBe("clt");
     }
     for (const texto of ["PAGTO FERIAS", "Pagto Décimo Terceiro"]) {

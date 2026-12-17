@@ -4,6 +4,7 @@ import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { ensureCalendar } from "../cycle/calendar";
 import type { Db } from "../db/client";
 import { type Casamento, casamentosDoExtrato, casaRendaPeloExtrato } from "./casamento-puro";
+import { HORIZONTE_DE_DIAS } from "./fx-puro";
 import { addTransactionReceiptStmts, removeTransactionReceiptStmt } from "./receipts";
 
 // Casamento de entradas com as rendas pelo texto do extrato (TASK-0902). Só rendas ativas em "automático" ou "em partes"
@@ -42,15 +43,14 @@ const SQL_EXTRATO_DA_RENDA = `SELECT r.transaction_id AS transaction_id, r.cycle
   FROM fixed_income_receipts AS r
   JOIN transactions AS t ON t.id = r.transaction_id AND t.household_id = ?
   WHERE r.fixed_income_id = ? AND r.transaction_id IS NOT NULL AND r.confirmed_by = 'extrato'`;
-// Só o que pode mudar de renda: sem renda, ainda, nos últimos 13 ciclos (o de hoje e os 12 que a média do limite olha,
-// TASK-0219); um ciclo de transição pode passar de um mês, daí a folga em dias.
+// Só o que pode mudar de renda: sem renda, ainda, na janela dos 13 ciclos (HORIZONTE_DE_DIAS).
 // Movimentos de entrada, como a lista compartilhada da classificação (INCOME_CANDIDATE_MOVEMENTS).
 const MOVIMENTOS_SQL = INCOME_CANDIDATE_MOVEMENTS.map((movimento) => `'${movimento}'`).join(", ");
 
 const SQL_NAO_CLASSIFICADAS = `SELECT id, original_description AS description, local_date AS received_on, cycle_key,
     amount_cents FROM transactions
   WHERE household_id = ? AND hidden = 0 AND removed_at IS NULL AND income_kind IS NULL AND amount_cents > 0
-    AND movement IN (${MOVIMENTOS_SQL}) AND local_date >= date(?, '-430 days')`;
+    AND movement IN (${MOVIMENTOS_SQL}) AND local_date >= date(?, '-${HORIZONTE_DE_DIAS} days')`;
 
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
 type LinhaDoRecebimento = {
