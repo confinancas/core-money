@@ -30,3 +30,6 @@ export type EntradasDoCiclo = {
 };
 
 export const LIMITE_DE_ENTRADAS = 200;
+
+// O subtipo da linha que mostra a parte extra de um salário dividido (TASK-0219). Nunca é gravado numa transação.
+export const SUBTIPO_EXTRA_DO_SALARIO = "extra_do_salario";

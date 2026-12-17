@@ -19,7 +19,7 @@ export const PASSO_PERCENTUAL = 1;
 export const TEXTO_DO_TOTAL_ABAIXO = "100%";
 export const AVISO_DE_SOMA = "Os outros tipos passam de 100%. Reduza algum para sobrar para Investimentos.";
 export const TEXTO_BASE_SEM_RENDA =
-  "Base: a renda do ciclo anterior, que entra no começo de cada ciclo. Investimentos é o que sobra: ajusta sozinho para fechar 100%.";
+  "Base: o salário de vocês, que entra no começo de cada ciclo. Investimentos é o que sobra: ajusta sozinho para fechar 100%.";
 export const TEXTO_DO_LIMITE_SEM_VALOR = "O limite entra no começo do próximo ciclo.";
 export const TEXTO_DO_LIMITE =
   "Calculada sozinha no início de cada ciclo e usada no anel da tela inicial. Metas e Investimentos ficam fora: é dinheiro guardado, não gasto.";
@@ -49,12 +49,12 @@ export function totalDaDistribuicao(percentuais: PlannedPercentages): { texto: s
 }
 
 // A frase da base em duas partes, para a quantia entrar como componente (centavos menores, rodada 2): antes e depois.
-export const TEXTO_BASE_ANTES = (mes: string): string => `Base: renda de ${mes}, `;
+export const TEXTO_BASE_ANTES = "Base: salário de vocês, ";
 export const TEXTO_BASE_DEPOIS = ". Investimentos é o que sobra: ajusta sozinho para fechar 100%.";
 
 export function textoDaBase(base: TiposDeGastoResposta["base"], formatar: (cents: number) => string): string {
   if (base === null) return TEXTO_BASE_SEM_RENDA;
-  return `${TEXTO_BASE_ANTES(base.label)}${formatar(base.prevIncomeCents)}${TEXTO_BASE_DEPOIS}`;
+  return `${TEXTO_BASE_ANTES}${formatar(base.prevIncomeCents)}${TEXTO_BASE_DEPOIS}`;
 }
 
 // Valor por ciclo de um tipo: a base × o percentual (sem base: nada).
@@ -73,7 +73,7 @@ export function textoDoLimite(
   const agora = limitPct(percentuais);
   return {
     valorCents: limite.spendLimitCents,
-    linha: `${limite.pct}% da renda do ciclo anterior · Fixos + Conforto + Educação + Extras + Prazeres`,
+    linha: `${limite.pct}% do salário de vocês · Fixos + Conforto + Educação + Extras + Prazeres`,
     proximo:
       agora !== limite.pct ? `Com os novos percentuais, o próximo ciclo terá ${agora}% da renda.` : null,
     semValor: null,

@@ -8,7 +8,7 @@ import {
   type RendaNoCiclo,
   summarizeCycleIncome,
 } from "../../shared/income";
-import { COUNTERPARTY_KEY_SQL, chaveVazia, type RuleSet } from "../../shared/rule-match";
+import { chaveVazia, type RuleSet, SENDER_KEY_SQL } from "../../shared/rule-match";
 import type { Db } from "../db/client";
 import { computeCycleIncome } from "./cycle-income";
 import { addTransactionReceiptStmts, clearTransactionReceiptsStmt } from "./receipts";
@@ -17,8 +17,8 @@ import { addTransactionReceiptStmts, clearTransactionReceiptsStmt } from "./rece
 // o primeiro lê a transação, as rendas ativas e a regra; o segundo é o cálculo da renda do ciclo (prévia e GET) ou as
 // escritas (PUT, aceite, histórico). Nenhuma rota tem laço sobre o lar: os iguais saem de uma escrita por chave.
 
-// Movimentos que a regra de remetente casa (SCOPE_MOVEMENTS.remetente, em shared/rule-match.ts).
-const MOVIMENTOS_DO_REMETENTE = "'pix_recebido', 'ted_recebida'";
+// Movimentos que a regra de remetente casa numa entrada: o Pix, a TED e o depósito sem contraparte (SENDER_KEY_SQL).
+const MOVIMENTOS_DO_REMETENTE = INCOME_CANDIDATE_MOVEMENTS.map((movimento) => `'${movimento}'`).join(", ");
 
 export type LinhaDaEntrada = {
   id: string;
@@ -30,6 +30,8 @@ export type LinhaDaEntrada = {
   income_kind: string | null;
   income_subtype: string | null;
   fixed_income_id: string | null;
+  // Parte extra do recebimento (13º, PLR), quando a entrada é parte de um salário.
+  extra_cents: number;
   hidden: number;
   hidden_reason: string | null;
   removed_at: string | null;
@@ -76,12 +78,14 @@ export type Contexto = {
 const SQL_ENTRADA = `SELECT t.id AS id, t.movement AS movement, t.amount_cents AS amount_cents, t.occurred_at AS occurred_at,
     t.local_date AS local_date,
     t.cycle_key AS cycle_key, t.income_kind AS income_kind, t.income_subtype AS income_subtype,
-    t.fixed_income_id AS fixed_income_id, t.hidden AS hidden, t.hidden_reason AS hidden_reason,
+    t.fixed_income_id AS fixed_income_id,
+    IFNULL((SELECT r.extra_cents FROM fixed_income_receipts AS r WHERE r.transaction_id = t.id), 0) AS extra_cents,
+    t.hidden AS hidden, t.hidden_reason AS hidden_reason,
     t.removed_at AS removed_at, t.categorized_by AS categorized_by, t.is_backfill AS is_backfill, t.original_description AS original_description,
     t.counterparty_name AS counterparty_name, t.counterparty_doc_masked AS counterparty_doc_masked,
     t.counterparty_bank AS counterparty_bank, t.pix_key_masked AS pix_key_masked,
     t.ai_income_kind AS ai_income_kind, t.ai_income_subtype AS ai_income_subtype, t.ai_fixed_income_id AS ai_fixed_income_id,
-    t.ai_confidence AS ai_confidence, t.ai_reason AS ai_reason, ${COUNTERPARTY_KEY_SQL} AS contraparte_chave,
+    t.ai_confidence AS ai_confidence, t.ai_reason AS ai_reason, ${SENDER_KEY_SQL} AS contraparte_chave,
     bi.institution_name AS institution_name, pc.label AS connection_label, cy.starts_on AS starts_on, cy.ends_on AS ends_on
   FROM transactions AS t
   LEFT JOIN bank_items AS bi ON bi.id = t.bank_item_id
@@ -95,7 +99,7 @@ const SQL_RENDAS_ATIVAS = `SELECT id, name, currency, amount_cents, kept_usd_is_
 // Regra remetente ativa da chave da própria transação (a chave sai do SQL, pelo id e pelo lar).
 const SQL_REGRA_DO_REMETENTE = `SELECT r.id AS id, r.set_income_kind, r.set_income_subtype, r.set_fixed_income_id
   FROM rules AS r WHERE r.household_id = ? AND r.scope = 'remetente' AND r.disabled_at IS NULL
-    AND r.match_value = (SELECT ${COUNTERPARTY_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?)`;
+    AND r.match_value = (SELECT ${SENDER_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?)`;
 
 // Lote de leitura: a entrada, as rendas ativas e a regra. Três comandos, uma ida.
 export async function lerContexto(db: Db, householdId: string, transactionId: string): Promise<Contexto> {
@@ -122,6 +126,7 @@ export function classificacaoDaLinha(linha: LinhaDaEntrada): ClassificacaoDeEntr
     option: opcao,
     fixedIncomeId: opcao === "salario" ? linha.fixed_income_id : null,
     incomeSubtype: opcao === "variavel" ? linha.income_subtype : null,
+    ...(opcao === "salario" ? { extraCents: linha.extra_cents } : {}),
   };
 }
 
@@ -159,7 +164,7 @@ export function entradaDoCiclo(resposta: {
     currency: string;
     amountCents: number;
     keptUsdIsInvestment: boolean;
-    receipts: { amountCents: number }[];
+    receipts: { amountCents: number; extraCents: number }[];
     fx: { rateE4: number } | null;
   }[];
 }): EntradaDoCiclo {
@@ -171,7 +176,7 @@ export function entradaDoCiclo(resposta: {
         currency: renda.currency === "USD" ? "USD" : "BRL",
         amountCents: renda.amountCents,
         keptUsdIsInvestment: renda.keptUsdIsInvestment,
-        recebidoCents: renda.receipts.reduce((soma, recebimento) => soma + recebimento.amountCents, 0),
+        recebidoCents: renda.receipts.reduce((soma, r) => soma + r.amountCents - r.extraCents, 0),
         recebimentos: renda.receipts.length,
         fxRate: renda.fx?.rateE4 ?? null,
       }),
@@ -265,6 +270,7 @@ export function classifyIncomeStmts(
         transactionId: linha.id,
         receivedOn: linha.local_date,
         amountCents: linha.amount_cents,
+        extraCents: classificacao.extraCents,
         confirmedBy: entrada.confirmedBy,
         categorizedBy: entrada.by,
         agora,
@@ -305,6 +311,7 @@ export function classifyIncomeStmts(
 }
 
 // Iguais que esperavam (mesma chave de remetente, sem tipo, na fila): recebem a classificação da regra no mesmo lote.
+// Parte do salário alcança também o histórico, porque a média do limite olha até 12 ciclos para trás (TASK-0219).
 // Recebimento de parte do salário sai antes do tipo (o recebimento precisa de income_kind nulo). Devolve o índice do
 // UPDATE, para ler o RETURNING (os ids que mudaram). A regra vem pela chave, no SQL.
 export function iguaisDaRegraStmts(
@@ -313,13 +320,13 @@ export function iguaisDaRegraStmts(
   entrada: { excludeId: string; chave: string; classificacao: ClassificacaoDeEntrada; agora: string },
 ): { comandos: D1PreparedStatement[]; indiceDosIguais: number } {
   const { classificacao, agora } = entrada;
+  const fixo = classificacao.option === "salario" ? classificacao.fixedIncomeId : null;
   const cand = `t.household_id = ? AND t.id <> ? AND t.movement IN (${MOVIMENTOS_DO_REMETENTE}) AND t.amount_cents > 0
-    AND t.income_kind IS NULL AND t.categorized_at IS NULL AND t.is_backfill = 0 AND t.removed_at IS NULL
-    AND ${COUNTERPARTY_KEY_SQL} = ?`;
+    AND t.income_kind IS NULL AND t.categorized_at IS NULL ${fixo === null ? "AND t.is_backfill = 0" : ""} AND t.removed_at IS NULL
+    AND ${SENDER_KEY_SQL} = ?`;
   const regraDaChave = `(SELECT r.id FROM rules AS r WHERE r.household_id = ? AND r.scope = 'remetente'
     AND r.match_value = ? AND r.disabled_at IS NULL)`;
   const comandos: D1PreparedStatement[] = [];
-  const fixo = classificacao.option === "salario" ? classificacao.fixedIncomeId : null;
   if (fixo !== null) {
     comandos.push(
       db.$client

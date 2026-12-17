@@ -1,7 +1,13 @@
 // biome-ignore-all lint/a11y/useSemanticElements: o desenho pede cartões com role radio (protótipo), não o radio nativo
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { INCOME_OPTIONS, INCOME_SUBTYPES, type IncomeOption } from "../../../shared/income";
+import {
+  INCOME_OPTIONS,
+  INCOME_SUBTYPE_LABELS,
+  INCOME_SUBTYPES,
+  type IncomeOption,
+} from "../../../shared/income";
+import { formatMoneyInput, parseMoneyInput } from "../../../shared/money-input";
 import {
   type EscolhaDaTela,
   fetchIncomeClassification,
@@ -10,6 +16,7 @@ import {
   type RespostaDaClassificacao,
   saveIncomeClassification,
 } from "../../api/income-classification";
+import { MoneyInput } from "../../components/MoneyInput";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
@@ -41,13 +48,13 @@ const OPCOES: { valor: IncomeOption; titulo: string; descricao: string; icone: s
   {
     valor: "salario",
     titulo: "Parte do salário",
-    descricao: "Soma na renda fixa do ciclo. Use para o salário em dólar que chega via Pix dos amigos.",
+    descricao: "Soma no salário que você escolher e conta no limite dos próximos ciclos.",
     icone: "M4 7h16v12H4zM8 7V5h8v2M4 12h16",
   },
   {
     valor: "variavel",
     titulo: "Renda variável",
-    descricao: "Entrou e não é salário: uma venda, rendimento, cashback.",
+    descricao: "Entrou e não é salário: 13º, PLR, uma venda, rendimento, cashback. Fica fora do limite.",
     icone: "M12 4v16M8 8h6a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7",
   },
   {
@@ -64,13 +71,6 @@ const OPCOES: { valor: IncomeOption; titulo: string; descricao: string; icone: s
     icone: "M7 7h13l-3-3M17 17H4l3 3",
   },
 ];
-
-const ROTULO_DO_SUBTIPO: Record<string, string> = {
-  venda: "Venda",
-  rendimento: "Rendimento",
-  cashback: "Cashback",
-  outro: "Outro",
-};
 
 const ehOpcao = (valor: string | null): valor is IncomeOption =>
   valor !== null && (Object.keys(INCOME_OPTIONS) as string[]).includes(valor);
@@ -94,6 +94,7 @@ export function PixRecebido() {
   const [opcao, setOpcao] = useState<IncomeOption | null>(null);
   const [rendaId, setRendaId] = useState<string | null>(null);
   const [subtipo, setSubtipo] = useState<string | null>(null);
+  const [extra, setExtra] = useState("");
   const [lembrar, setLembrar] = useState(false);
   const [previa, setPrevia] = useState<PreviaDaClassificacao | null>(null);
   const [campos, setCampos] = useState<Record<string, string>>({});
@@ -112,7 +113,10 @@ export function PixRecebido() {
         const base = atual ?? dados.aiSuggestion;
         const preferida = ehOpcao(opcaoPedida) ? opcaoPedida : null;
         setOpcao(preferida ?? base?.option ?? null);
-        setRendaId(base?.fixedIncomeId ?? null);
+        // Com uma renda fixa só, não há o que escolher: ela já vem marcada.
+        const unica = dados.fixedIncomes.length === 1 ? dados.fixedIncomes[0]?.id : undefined;
+        setRendaId(base?.fixedIncomeId ?? unica ?? null);
+        setExtra(atual?.extraCents ? formatMoneyInput(atual.extraCents) : "");
         setSubtipo(base?.incomeSubtype ?? null);
         setLembrar(dados.rule !== null || (atual === null && dados.canRemember));
         setEstado({ fase: "pronto", dados });
@@ -130,6 +134,9 @@ export function PixRecebido() {
     };
   }, [transactionId, opcaoPedida, tentativa]);
 
+  // Campo vazio é "nada é extra"; texto que não é valor fica nulo e segura o salvar.
+  const extraCents = extra.trim() === "" ? 0 : parseMoneyInput(extra);
+
   // A prévia é pedida a cada mudança da escolha, cancelando a anterior. Escolha incompleta limpa o impacto (e invalida
   // qualquer resposta que ainda esteja a caminho): a linha "→" de uma escolha velha nunca fica na tela.
   useEffect(() => {
@@ -139,13 +146,13 @@ export function PixRecebido() {
       return;
     }
     const config = INCOME_OPTIONS[opcao];
-    if ((config.exigeRenda && !rendaId) || (config.exigeSubtipo && !subtipo)) {
+    if ((config.exigeRenda && (!rendaId || extraCents === null)) || (config.exigeSubtipo && !subtipo)) {
       setPrevia(null);
       return;
     }
     const escolha: EscolhaDaTela = {
       option: opcao,
-      ...(config.exigeRenda && rendaId ? { fixedIncomeId: rendaId } : {}),
+      ...(config.exigeRenda && rendaId ? { fixedIncomeId: rendaId, extraCents: extraCents ?? 0 } : {}),
       ...(config.exigeSubtipo && subtipo ? { incomeSubtype: subtipo } : {}),
     };
     previewIncomeClassification(transactionId, escolha)
@@ -155,7 +162,7 @@ export function PixRecebido() {
       .catch(() => {
         if (minha === sequencia.current) setPrevia(null);
       });
-  }, [estado.fase, opcao, rendaId, subtipo, transactionId]);
+  }, [estado.fase, opcao, rendaId, subtipo, extraCents, transactionId]);
 
   function voltar() {
     const destino = destinoDaVolta(voltarPedido, temHistorico);
@@ -167,7 +174,9 @@ export function PixRecebido() {
   const t = dados?.transaction ?? null;
   const entrada = dados?.classification ?? null;
   const ted = t?.movement === "ted_recebida";
-  const titulo = ted ? "TED recebida" : "Pix recebido";
+  // Depósito que o banco manda sem contraparte, como o salário CLT: quem identifica é o texto do extrato.
+  const deposito = t?.movement === "outro";
+  const titulo = ted ? "TED recebida" : deposito ? "Entrada recebida" : "Pix recebido";
 
   const topo = (
     <GreenTop
@@ -176,7 +185,7 @@ export function PixRecebido() {
       subtitle={dados === null ? undefined : entrada ? "Classificado" : "Para classificar"}
       back={{ to: voltarPedido ?? "/renda", label: "Voltar", aoClicar: voltar }}
       actions={
-        t === null ? undefined : (
+        t === null || deposito ? undefined : (
           <span className="inline-flex h-[30px] min-w-11 items-center justify-center rounded-[15px] bg-white/18 px-2.5 text-[12px] font-extrabold">
             {ted ? "TED" : "PIX"}
           </span>
@@ -210,10 +219,19 @@ export function PixRecebido() {
   const haImpacto = previa !== null && previa.beforeCents !== previa.afterCents && previa.cycleKey !== null;
   const rotuloDoDoc = rotuloDoDocumento(t.counterpartyDocMasked);
   const contraparte = t.counterpartyName;
-  const nomeParaLembrar = contraparte ?? "";
+  const rotuloDeLembrar = deposito
+    ? `Lembrar para as próximas entradas “${t.originalDescription}”`
+    : `Lembrar para os próximos Pix de ${contraparte ?? ""}`.trim();
+  const erroDoExtra =
+    extraCents === null
+      ? "Escreva um valor, como 1.500,00."
+      : extraCents >= t.amountCents
+        ? "O extra precisa ser menor que o valor que entrou."
+        : campos.extraCents;
   const podeSalvar =
     opcao !== null &&
-    (!INCOME_OPTIONS[opcao].exigeRenda || rendaId !== null) &&
+    (!INCOME_OPTIONS[opcao].exigeRenda ||
+      (rendaId !== null && extraCents !== null && extraCents < t.amountCents)) &&
     (!INCOME_OPTIONS[opcao].exigeSubtipo || subtipo !== null) &&
     !salvando;
 
@@ -226,7 +244,7 @@ export function PixRecebido() {
     try {
       await saveIncomeClassification(transactionId, {
         option: opcao,
-        ...(config.exigeRenda && rendaId ? { fixedIncomeId: rendaId } : {}),
+        ...(config.exigeRenda && rendaId ? { fixedIncomeId: rendaId, extraCents: extraCents ?? 0 } : {}),
         ...(config.exigeSubtipo && subtipo ? { incomeSubtype: subtipo } : {}),
         remember: lembrar && dados.canRemember,
       });
@@ -281,7 +299,7 @@ export function PixRecebido() {
               </span>
             )}
             <p className="text-[20px] font-extrabold">
-              {contraparte ? `Pix de ${contraparte}` : t.originalDescription}
+              {contraparte && !deposito ? `Pix de ${contraparte}` : t.originalDescription}
             </p>
             <Money
               cents={t.amountCents}
@@ -318,80 +336,109 @@ export function PixRecebido() {
               {OPCOES.map((item) => {
                 const ligada = opcao === item.valor;
                 return (
-                  <button
-                    key={item.valor}
-                    type="button"
-                    role="radio"
-                    aria-checked={ligada}
-                    onClick={() => setOpcao(item.valor)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-[18px] border-[1.5px] p-3 text-left transition-colors",
-                      ligada
-                        ? "border-primary bg-[#F2FBF6] shadow-[0_6px_16px_rgba(14,154,99,0.14)]"
-                        : "border-tile-border bg-card",
-                    )}
-                  >
-                    <span
+                  <Fragment key={item.valor}>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={ligada}
+                      onClick={() => setOpcao(item.valor)}
                       className={cn(
-                        "grid size-10 shrink-0 place-items-center rounded-[13px]",
-                        ligada ? "bg-primary text-white" : "bg-primary-soft text-primary-ink",
-                      )}
-                    >
-                      <IconeDaOpcao caminho={item.icone} />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-[15px] font-extrabold text-ink">{item.titulo}</span>
-                      <span className="text-[12px] leading-[1.4] font-semibold text-ink-2">
-                        {item.descricao}
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "grid size-[22px] shrink-0 place-items-center rounded-full border-2",
-                        ligada ? "border-primary" : "border-[#C6D0CB]",
+                        "flex w-full items-center gap-3 rounded-[18px] border-[1.5px] p-3 text-left transition-colors",
+                        ligada
+                          ? "border-primary bg-[#F2FBF6] shadow-[0_6px_16px_rgba(14,154,99,0.14)]"
+                          : "border-tile-border bg-card",
                       )}
                     >
                       <span
-                        className={cn("size-2.5 rounded-full", ligada ? "bg-primary" : "bg-transparent")}
-                      />
-                    </span>
-                  </button>
+                        className={cn(
+                          "grid size-10 shrink-0 place-items-center rounded-[13px]",
+                          ligada ? "bg-primary text-white" : "bg-primary-soft text-primary-ink",
+                        )}
+                      >
+                        <IconeDaOpcao caminho={item.icone} />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-[15px] font-extrabold text-ink">{item.titulo}</span>
+                        <span className="text-[12px] leading-[1.4] font-semibold text-ink-2">
+                          {item.descricao}
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "grid size-[22px] shrink-0 place-items-center rounded-full border-2",
+                          ligada ? "border-primary" : "border-[#C6D0CB]",
+                        )}
+                      >
+                        <span
+                          className={cn("size-2.5 rounded-full", ligada ? "bg-primary" : "bg-transparent")}
+                        />
+                      </span>
+                    </button>
+                    {ligada && item.valor === "salario" && (
+                      <div className="flex flex-col gap-4 px-1 pt-2 pb-3">
+                        {dados.fixedIncomes.length === 0 ? (
+                          <p className="text-[13px] text-ink-2">
+                            Nenhuma renda fixa cadastrada.{" "}
+                            <Link
+                              className="font-extrabold text-primary-ink underline"
+                              to="/renda/fixa?nova=1"
+                            >
+                              Cadastrar renda fixa
+                            </Link>
+                          </p>
+                        ) : (
+                          <>
+                            <label className="flex flex-col gap-2 text-[13px] text-ink-2">
+                              Qual salário
+                              <select
+                                value={rendaId ?? ""}
+                                onChange={(evento) => setRendaId(evento.target.value || null)}
+                                className="h-[52px] rounded-field border border-tile-border bg-card px-3.5 font-sans text-[16px] text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/14"
+                              >
+                                <option value="">Escolha o salário</option>
+                                {dados.fixedIncomes.map((renda) => (
+                                  <option key={renda.id} value={renda.id}>
+                                    {renda.currency === "USD" ? `${renda.name} (dólar)` : renda.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <div className="flex flex-col gap-2">
+                              <MoneyInput
+                                label="Quanto disso é 13º, PLR ou outro extra?"
+                                value={extra}
+                                onChange={setExtra}
+                                onBlur={() => {
+                                  if (extraCents) setExtra(formatMoneyInput(extraCents));
+                                }}
+                                hint="Deixe vazio se for tudo salário. O extra fica fora do limite."
+                                error={erroDoExtra}
+                              />
+                              {extraCents !== null && extraCents > 0 && extraCents < t.amountCents && (
+                                <p className="text-[13px] font-bold text-primary-ink">
+                                  Vale como salário: <Money cents={t.amountCents - extraCents} />
+                                </p>
+                              )}
+                            </div>
+                          </>
+                        )}
+                        {campos.fixedIncomeId && (
+                          <p className="text-[12px] font-semibold text-danger">{campos.fixedIncomeId}</p>
+                        )}
+                      </div>
+                    )}
+                  </Fragment>
                 );
               })}
             </div>
             {campos.option && <p className="text-[12px] font-semibold text-danger">{campos.option}</p>}
 
-            {opcao === "salario" && (
-              <Escolhas titulo="Ligar a qual renda fixa">
-                {dados.fixedIncomes.length === 0 ? (
-                  <p className="text-[13px] text-ink-2">
-                    Nenhuma renda fixa cadastrada.{" "}
-                    <Link className="font-extrabold text-primary-ink underline" to="/renda/fixa?nova=1">
-                      Cadastrar renda fixa
-                    </Link>
-                  </p>
-                ) : (
-                  dados.fixedIncomes.map((renda) => (
-                    <ChipDaEscolha
-                      key={renda.id}
-                      ligado={rendaId === renda.id}
-                      aoEscolher={() => setRendaId(renda.id)}
-                    >
-                      {renda.name}
-                    </ChipDaEscolha>
-                  ))
-                )}
-                {campos.fixedIncomeId && (
-                  <p className="w-full text-[12px] font-semibold text-danger">{campos.fixedIncomeId}</p>
-                )}
-              </Escolhas>
-            )}
             {opcao === "variavel" && (
               <Escolhas titulo="Que tipo de entrada">
                 {INCOME_SUBTYPES.map((tipo) => (
                   <ChipDaEscolha key={tipo} ligado={subtipo === tipo} aoEscolher={() => setSubtipo(tipo)}>
-                    {ROTULO_DO_SUBTIPO[tipo]}
+                    {INCOME_SUBTYPE_LABELS[tipo]}
                   </ChipDaEscolha>
                 ))}
                 {campos.incomeSubtype && (
@@ -436,18 +483,15 @@ export function PixRecebido() {
           {dados.canRemember && (
             <Card className="flex items-center justify-between gap-4 px-[22px] py-[18px]">
               <div className="flex min-w-0 flex-col gap-1">
-                <span className="text-[15px] font-bold">
-                  {`Lembrar para os próximos Pix de ${nomeParaLembrar}`.trim()}
-                </span>
+                <span className="text-[15px] font-bold">{rotuloDeLembrar}</span>
                 <span className="text-[12px] leading-[1.45] text-ink-2">
-                  A escolha vira regra para esse remetente. Dá para desfazer em Configurações › Regras.
+                  {deposito
+                    ? "A escolha vira regra para esse texto do extrato."
+                    : "A escolha vira regra para esse remetente."}{" "}
+                  Dá para desfazer em Configurações › Regras.
                 </span>
               </div>
-              <Switch
-                checked={lembrar}
-                onCheckedChange={setLembrar}
-                label={`Lembrar para os próximos Pix de ${nomeParaLembrar}`.trim()}
-              />
+              <Switch checked={lembrar} onCheckedChange={setLembrar} label={rotuloDeLembrar} />
             </Card>
           )}
 

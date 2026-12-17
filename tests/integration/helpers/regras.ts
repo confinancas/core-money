@@ -221,3 +221,29 @@ export const contar = async (sql: string, ...valores: unknown[]): Promise<number
     .first<{ total: number }>();
   return linha?.total ?? 0;
 };
+
+// Um salário com um recebimento lançado à mão no ciclo: a base do limite é a soma dos salários (TASK-0219). Devolve o
+// id da renda; com rendaId, acrescenta um recebimento a ela.
+export async function receberSalario(
+  lar: { householdId: string },
+  centavos: number,
+  opcoes: { ciclo?: string; rendaId?: string; extra?: number; base?: string } = {},
+): Promise<string> {
+  const rendaId = opcoes.rendaId ?? crypto.randomUUID();
+  if (opcoes.rendaId === undefined) {
+    await env.DB.prepare(
+      `INSERT INTO fixed_incomes (id, household_id, name, currency, amount_cents, usual_day, arrival, statement_text,
+         kept_usd_is_investment, limit_basis) VALUES (?, ?, '[TEST] Salário', 'BRL', ?, 5, 'manual', NULL, 0, ?)`,
+    )
+      .bind(rendaId, lar.householdId, centavos, opcoes.base ?? "media3")
+      .run();
+  }
+  const ciclo = opcoes.ciclo ?? "2026-09";
+  await env.DB.prepare(
+    `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, extra_cents,
+       received_on, confirmed_by) VALUES (?, ?, ?, NULL, ?, ?, ?, 'pessoa')`,
+  )
+    .bind(crypto.randomUUID(), rendaId, ciclo, centavos, opcoes.extra ?? 0, `${ciclo}-20`)
+    .run();
+  return rendaId;
+}

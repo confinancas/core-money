@@ -1,6 +1,11 @@
 import { INCOME_CANDIDATE_MOVEMENTS } from "../../shared/categorization";
-import { type EntradasDoCiclo, LIMITE_DE_ENTRADAS } from "../../shared/income-entries";
+import {
+  type EntradasDoCiclo,
+  LIMITE_DE_ENTRADAS,
+  SUBTIPO_EXTRA_DO_SALARIO,
+} from "../../shared/income-entries";
 import type { Db } from "../db/client";
+import { EXTRA_DO_RECEBIMENTO } from "./cycle-income";
 
 // Entradas do ciclo para a tela Renda (TASK-0904): um lote de três leituras (pendentes, variável e reembolsos), só do
 // ciclo e do lar. A soma e os totais não passam por aqui: vêm de computeCycleIncome.
@@ -16,16 +21,28 @@ const SQL_PENDENTES = `SELECT t.id AS id, t.movement AS movement, t.amount_cents
     AND t.income_kind IS NULL AND t.hidden = 0 AND t.removed_at IS NULL AND t.categorized_at IS NULL
   ORDER BY t.local_date DESC, t.id DESC LIMIT 1`;
 
-const COLUNAS = `t.id AS id, t.movement AS movement, t.local_date AS local_date, t.amount_cents AS amount_cents,
-    t.custom_name AS custom_name, t.counterparty_name AS counterparty_name,
+const colunas = (
+  valor: string,
+  subtipo: string,
+) => `t.id AS id, t.movement AS movement, t.local_date AS local_date,
+    ${valor} AS amount_cents, t.custom_name AS custom_name, t.counterparty_name AS counterparty_name,
     t.original_description AS original_description, bi.institution_name AS institution_name,
-    t.income_subtype AS income_subtype, t.hidden AS hidden`;
+    ${subtipo} AS income_subtype, t.hidden AS hidden`;
+const COLUNAS = colunas("t.amount_cents", "t.income_subtype");
 
+// A renda variável e a parte extra dos salários (13º, PLR), que conta junto com ela.
 const SQL_VARIAVEL = `SELECT ${COLUNAS}
   FROM transactions AS t LEFT JOIN bank_items AS bi ON bi.id = t.bank_item_id
   WHERE t.household_id = ? AND t.cycle_key = ? AND t.hidden = 0 AND t.removed_at IS NULL
     AND (t.income_kind = 'variavel' OR (t.income_kind IS NULL AND t.movement = 'rendimento'))
-  ORDER BY t.local_date, t.id LIMIT ${LIMITE_DE_ENTRADAS}`;
+  UNION ALL
+  SELECT ${colunas(EXTRA_DO_RECEBIMENTO, `'${SUBTIPO_EXTRA_DO_SALARIO}'`)}
+  FROM fixed_income_receipts AS r
+  JOIN fixed_incomes AS f ON f.id = r.fixed_income_id AND f.household_id = ?
+  JOIN transactions AS t ON t.id = r.transaction_id
+  LEFT JOIN bank_items AS bi ON bi.id = t.bank_item_id
+  WHERE r.cycle_key = ? AND r.extra_cents > 0 AND t.hidden = 0 AND t.removed_at IS NULL
+  ORDER BY local_date, id LIMIT ${LIMITE_DE_ENTRADAS}`;
 
 const SQL_REEMBOLSOS = `SELECT ${COLUNAS}
   FROM transactions AS t LEFT JOIN bank_items AS bi ON bi.id = t.bank_item_id
@@ -68,7 +85,7 @@ export async function loadIncomeEntries(
   const [ciclo, pendentes, variavel, reembolsos] = await db.$client.batch([
     db.$client.prepare(SQL_CICLO).bind(householdId, cycleKey),
     db.$client.prepare(SQL_PENDENTES).bind(householdId, cycleKey),
-    db.$client.prepare(SQL_VARIAVEL).bind(householdId, cycleKey),
+    db.$client.prepare(SQL_VARIAVEL).bind(householdId, cycleKey, householdId, cycleKey),
     db.$client.prepare(SQL_REEMBOLSOS).bind(householdId, cycleKey),
   ]);
   if ((ciclo?.results ?? []).length === 0) return null;

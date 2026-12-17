@@ -1,20 +1,23 @@
+import { INCOME_CANDIDATE_MOVEMENTS } from "../../../shared/categorization";
 import { formatDayMonth, monthNamePt } from "../../../shared/format/dates";
-import type { ReciboDaRenda, RendaDoCiclo } from "../../../shared/income";
-import type { EntradaDaRenda, EntradaPendente } from "../../../shared/income-entries";
+import { INCOME_SUBTYPE_LABELS, type ReciboDaRenda, type RendaDoCiclo } from "../../../shared/income";
+import {
+  type EntradaDaRenda,
+  type EntradaPendente,
+  SUBTIPO_EXTRA_DO_SALARIO,
+} from "../../../shared/income-entries";
 
 // Textos e contas de apresentação da tela Renda (TASK-0904). Puros, para os testes de unidade. Nenhuma soma de dinheiro
 // aqui: os valores vêm do servidor.
-
-const CAMINHO_DA_RENDA = "/renda";
 
 export const rotuloDoCiclo = (cycleKey: string, startsOn: string, endsOn: string): string =>
   `Ciclo de ${monthNamePt(cycleKey)} · ${formatDayMonth(startsOn)} – ${formatDayMonth(endsOn)}`;
 
 export type OpcaoDoAtalho = "salario" | "variavel" | "reembolso";
 
-// Atalho para o Pix recebido, com a opção marcada e a volta para a Renda.
+// Atalho para o Pix recebido, com a opção marcada. O voltar é o do histórico, que guarda o ciclo aberto na Renda.
 export const caminhoDoPix = (transactionId: string, opcao?: OpcaoDoAtalho): string =>
-  `/pix-recebido/${encodeURIComponent(transactionId)}?${opcao ? `opcao=${opcao}&` : ""}voltar=${CAMINHO_DA_RENDA}`;
+  `/pix-recebido/${encodeURIComponent(transactionId)}${opcao ? `?opcao=${opcao}` : ""}`;
 
 // Larguras da barra em porcentagem inteira, pelo maior resto, somando 100. Total zero: tudo zero (barra vazia).
 export function proporcoesDaBarra(brasil: number, variavel: number, dolar: number): [number, number, number] {
@@ -38,10 +41,8 @@ export function proporcoesDaBarra(brasil: number, variavel: number, dolar: numbe
 }
 
 const SUBTIPOS: Record<string, string> = {
-  venda: "Venda",
-  rendimento: "Rendimento",
-  cashback: "Cashback",
-  outro: "Outro",
+  ...INCOME_SUBTYPE_LABELS,
+  [SUBTIPO_EXTRA_DO_SALARIO]: "Extra do salário",
 };
 
 export function tituloDaEntrada(
@@ -73,7 +74,7 @@ export const linhaDaEntrada = (entrada: Pick<EntradaDaRenda, "localDate" | "inst
     : formatDayMonth(entrada.localDate);
 
 export const levaAoPix = (movement: string): boolean =>
-  movement === "pix_recebido" || movement === "ted_recebida";
+  (INCOME_CANDIDATE_MOVEMENTS as readonly string[]).includes(movement);
 
 export const tituloDoPendente = (movement: string): string =>
   movement === "pix_recebido"
@@ -103,6 +104,7 @@ export type ParteDaRenda = {
   manual: boolean;
   // O valor que o servidor guardou no recebimento; nada é somado aqui.
   amountCents: number;
+  extraCents: number;
 };
 
 type RendaParaTexto = Pick<RendaDoCiclo, "name" | "statementText">;
@@ -114,6 +116,7 @@ export function parteDaRenda(recibo: ReciboDaRenda, renda: RendaParaTexto): Part
     transactionId: recibo.transactionId,
     manual: recibo.manual,
     amountCents: recibo.amountCents,
+    extraCents: recibo.extraCents,
   };
   if (recibo.manual) {
     return {
@@ -125,11 +128,10 @@ export function parteDaRenda(recibo: ReciboDaRenda, renda: RendaParaTexto): Part
   if (recibo.cardInstitution) {
     return { ...base, title: "Pix de terceiros", line: `${dia} · pagou a fatura ${recibo.cardInstitution}` };
   }
-  if (recibo.confirmedBy === "extrato") {
+  if (recibo.confirmedBy === "extrato" || recibo.movement === "outro") {
     return {
       ...base,
-      transactionId: null,
-      title: recibo.customName ?? renda.statementText ?? renda.name,
+      title: recibo.customName ?? recibo.originalDescription ?? renda.statementText ?? renda.name,
       line: `${dia} · entrou na conta`,
     };
   }
@@ -142,7 +144,7 @@ export function parteDaRenda(recibo: ReciboDaRenda, renda: RendaParaTexto): Part
 }
 
 export const mostraPartes = (renda: Pick<RendaDoCiclo, "currency" | "arrival">): boolean =>
-  renda.currency === "USD" || renda.arrival === "partes";
+  renda.currency === "USD" || renda.arrival !== "manual";
 
 const AINDA_NAO_CAIU = (dia: number): string => `Ainda não caiu neste ciclo · costuma cair dia ${dia}`;
 

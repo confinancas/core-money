@@ -35,6 +35,11 @@ export const ESTABLISHMENT_KEY_SQL = "t.establishment_key";
 export const COUNTERPARTY_KEY_SQL =
   "UPPER(TRIM(IFNULL(t.counterparty_name, ''))) || '|' || IFNULL(t.counterparty_doc_masked, '')";
 
+// Remetente de uma entrada. O depósito que o banco manda sem contraparte (movimento "outro", como o salário CLT) casa
+// pelo texto do extrato; o resto, pela contraparte. O texto não tem "|", então as duas chaves não se confundem.
+export const SENDER_KEY_SQL = `(CASE WHEN t.movement = 'outro' THEN UPPER(REPLACE(TRIM(IFNULL(t.original_description, '')), '|', ' '))
+  ELSE ${COUNTERPARTY_KEY_SQL} END)`;
+
 // Chave vazia: sem regra possível (o seletor esconde o switch; POST /api/rules devolve 422).
 export const chaveVazia = (chave: string | null | undefined): boolean =>
   chave === null || chave === undefined || chave.trim() === "" || chave.trim() === "|";

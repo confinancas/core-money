@@ -20,12 +20,14 @@ const recibo = (extras: Partial<ReciboDaRenda> = {}): ReciboDaRenda => ({
   id: "r1",
   receivedOn: "2026-10-05",
   amountCents: 400_000,
+  extraCents: 0,
   confirmedBy: "extrato",
   manual: false,
   transactionId: "t1",
   movement: "pix_recebido",
   customName: null,
   counterpartyName: null,
+  originalDescription: null,
   cardInstitution: null,
   ...extras,
 });
@@ -53,9 +55,9 @@ describe("rotuloDoCiclo e caminhoDoPix", () => {
   it("mês do ciclo em minúsculas e datas do ciclo", () => {
     expect(rotuloDoCiclo("2026-09", "2026-09-11", "2026-10-10")).toBe("Ciclo de setembro · 11/09 – 10/10");
   });
-  it("atalho com opção e volta", () => {
-    expect(caminhoDoPix("abc", "variavel")).toBe("/pix-recebido/abc?opcao=variavel&voltar=/renda");
-    expect(caminhoDoPix("abc")).toBe("/pix-recebido/abc?voltar=/renda");
+  it("atalho com opção; o voltar é o do histórico, para cair no ciclo que estava aberto", () => {
+    expect(caminhoDoPix("abc", "variavel")).toBe("/pix-recebido/abc?opcao=variavel");
+    expect(caminhoDoPix("abc")).toBe("/pix-recebido/abc");
   });
 });
 
@@ -87,11 +89,13 @@ describe("partes da renda", () => {
     expect(parteDaRenda(recibo(), r)).toMatchObject({
       title: "[TEST] PAGADORA",
       line: "05/10 · entrou na conta",
-      transactionId: null,
+      transactionId: "t1",
       manual: false,
       amountCents: 400_000,
+      extraCents: 0,
     });
     expect(parteDaRenda(recibo({ customName: "[TEST] Higlobe" }), r).title).toBe("[TEST] Higlobe");
+    expect(parteDaRenda(recibo({ originalDescription: "[TEST] SALARIO" }), r).title).toBe("[TEST] SALARIO");
     expect(parteDaRenda(recibo(), { name: "[TEST] Dólar", statementText: null }).title).toBe("[TEST] Dólar");
   });
   it("Pix recebido: nome dado ou Pix de NOME, e leva à transação", () => {

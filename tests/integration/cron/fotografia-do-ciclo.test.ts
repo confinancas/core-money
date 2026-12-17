@@ -5,7 +5,7 @@ import { ensureCalendar } from "../../../src/worker/cycle/calendar";
 import { createDb } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
 import type { Env } from "../../../src/worker/env";
-import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/regras";
+import { criarLar, criarOutroLar, type Lar, receberSalario } from "../helpers/regras";
 
 // A tarefa leve fotografia-do-ciclo do despachante (TASK-0803), executada de verdade. Tudo [TEST]. O ciclo de hoje é o
 // 2026-10 e o anterior, o 2026-09.
@@ -30,14 +30,7 @@ async function larComCalendario(): Promise<Lar> {
 describe("tarefa fotografia-do-ciclo", () => {
   it("grava a fotografia do lar", async () => {
     const lar = await larComCalendario();
-    const id = await inserirTransacao(lar, {
-      movement: "pix_recebido",
-      amountCents: 1000000,
-      descricao: "[TEST] Venda",
-      localDate: "2026-09-20",
-      incomeKind: "variavel",
-    });
-    await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(id).run();
+    await receberSalario(lar, 1000000);
     expect(tarefa).toBeDefined();
     await tarefa?.executar(env as unknown as Env, DIA_2, banco());
     expect(await ciclo(lar.householdId)).toMatchObject({

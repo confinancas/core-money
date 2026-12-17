@@ -24,8 +24,15 @@ const SQL_RENDAS = `SELECT f.id AS id, f.name AS name, f.currency AS currency, f
     SELECT r.fixed_income_id FROM fixed_income_receipts AS r WHERE r.cycle_key = ?))
   ORDER BY f.name COLLATE NOCASE`;
 
+// O valor de um recebimento (o da transação, quando há) e a parte extra dele, que nunca passa do valor.
+const VALOR_DO_RECEBIMENTO =
+  "(CASE WHEN r.transaction_id IS NULL THEN r.amount_cents ELSE t.amount_cents END)";
+export const EXTRA_DO_RECEBIMENTO = `MIN(r.extra_cents, ${VALOR_DO_RECEBIMENTO})`;
+export const SALARIO_DO_RECEBIMENTO = `(${VALOR_DO_RECEBIMENTO} - ${EXTRA_DO_RECEBIMENTO})`;
+
 const SQL_RECEBIMENTOS = `SELECT r.id AS id, r.fixed_income_id AS fixed_income_id, r.received_on AS received_on,
-    CASE WHEN r.transaction_id IS NULL THEN r.amount_cents ELSE t.amount_cents END AS amount_cents,
+    ${VALOR_DO_RECEBIMENTO} AS amount_cents, ${EXTRA_DO_RECEBIMENTO} AS extra_cents,
+    t.original_description AS original_description,
     r.transaction_id AS transaction_id, r.confirmed_by AS confirmed_by,
     r.fx_rate AS fx_rate, r.fx_date AS fx_date, t.movement AS movement, t.custom_name AS custom_name,
     t.counterparty_name AS counterparty_name, bi.institution_name AS card_institution
@@ -60,6 +67,8 @@ type LinhaDeRecebimento = {
   fixed_income_id: string;
   received_on: string;
   amount_cents: number;
+  extra_cents: number;
+  original_description: string | null;
   transaction_id: string | null;
   confirmed_by: string;
   fx_rate: number | null;
@@ -71,7 +80,7 @@ type LinhaDeRecebimento = {
 };
 
 // O previsto de cada renda gravado na fotografia (TASK-0803). Valor inválido é ignorado: vale o cálculo de hoje.
-function previstosCongelados(json: string | null): Record<string, number | undefined> {
+export function previstosCongelados(json: string | null): Record<string, number | undefined> {
   if (json === null) return {};
   try {
     const lido: unknown = JSON.parse(json);
@@ -118,7 +127,7 @@ export async function computeCycleIncome(
       currency: renda.currency === "USD" ? "USD" : "BRL",
       amountCents: renda.amount_cents,
       keptUsdIsInvestment: renda.kept_usd_is_investment === 1,
-      recebidoCents: grupo.reduce((soma, recebimento) => soma + recebimento.amount_cents, 0),
+      recebidoCents: grupo.reduce((soma, r) => soma + r.amount_cents - r.extra_cents, 0),
       recebimentos: grupo.length,
       fxRate: comCotacao?.fx_rate ?? null,
       previstoCongeladoCents: congelados[renda.id],
@@ -126,7 +135,9 @@ export async function computeCycleIncome(
   });
 
   const variavel = (variavelLida?.results?.[0] as { total?: number } | undefined)?.total ?? 0;
-  const resumo = summarizeCycleIncome(entradas, variavel);
+  // O extra de um salário (13º, PLR) soma na variável: conta na renda do ciclo, não no salário.
+  const extras = recebimentos.reduce((soma, r) => soma + r.extra_cents, 0);
+  const resumo = summarizeCycleIncome(entradas, variavel + extras);
   const resumoPorId = new Map(resumo.fixedIncomes.map((item) => [item.id, item]));
 
   const fixedIncomes = rendas.map((renda): RendaDoCiclo => {
@@ -157,12 +168,14 @@ export async function computeCycleIncome(
           id: recebimento.id,
           receivedOn: recebimento.received_on,
           amountCents: recebimento.amount_cents,
+          extraCents: recebimento.extra_cents,
           confirmedBy: quemConfirmou(recebimento.confirmed_by),
           manual: recebimento.transaction_id === null,
           transactionId: recebimento.transaction_id,
           movement: recebimento.movement,
           customName: recebimento.custom_name,
           counterpartyName: recebimento.counterparty_name,
+          originalDescription: recebimento.original_description,
           cardInstitution: recebimento.card_institution,
         }),
       ),

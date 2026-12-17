@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { addDays, cycleForDate, isYmd } from "../../shared/cycle";
 import { FIXED_INCOME_LIMITS } from "../../shared/fixed-incomes";
+import { acimaDoNormal, mediaDosCiclos } from "../../shared/income";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { ensureCalendar, loadCalendar } from "../cycle/calendar";
 import type { Db } from "../db/client";
@@ -9,6 +10,7 @@ import type { AppEnv } from "../env";
 import { getSession, requireHousehold, type SessionResolver } from "../household/context";
 import { apiError } from "../http/errors";
 import { computeCycleIncome, type ReciboDaRenda } from "./cycle-income";
+import { computeLimitBase } from "./limit-base";
 import { addManualReceipt, removeManualReceipt } from "./receipts";
 
 // Renda do ciclo e recebimentos lançados à mão (TASK-0902). Sob a sessão, no lar da sessão. Renda de outro lar, arquivada
@@ -57,21 +59,43 @@ export function receiptsRoutes(
     // O calendário cobre os 120 dias para trás: um ciclo recente existe mesmo num lar que ainda não importou nada.
     const hoje = todayInSaoPaulo(agora());
     await ensureCalendar(db, householdId, addDays(hoje, -DIAS_PARA_TRAS), hoje);
-    let chave: string;
-    if (pedido === undefined) {
-      // Sem ciclo pedido, é o de hoje.
-      const atual = cycleForDate(hoje, await loadCalendar(db, householdId));
-      if (!atual) return apiError(c, 404, "nao_encontrada");
-      chave = atual.key;
-    } else {
-      if (!CICLO_VALIDO.test(pedido)) {
-        return apiError(c, 422, "validacao", undefined, { fields: { cycleKey: "Escolha um ciclo válido." } });
-      }
-      chave = pedido;
+    if (pedido !== undefined && !CICLO_VALIDO.test(pedido)) {
+      return apiError(c, 422, "validacao", undefined, { fields: { cycleKey: "Escolha um ciclo válido." } });
     }
-    const renda = await computeCycleIncome(db, householdId, chave);
+    const calendario = await loadCalendar(db, householdId);
+    const atual = cycleForDate(hoje, calendario);
+    // Sem ciclo pedido, é o de hoje.
+    const chave = pedido ?? atual?.key;
+    if (chave === undefined) return apiError(c, 404, "nao_encontrada");
+    const [renda, base] = await Promise.all([
+      computeCycleIncome(db, householdId, chave),
+      computeLimitBase(db, householdId, chave),
+    ]);
     if (!renda) return apiError(c, 404, "nao_encontrada");
-    return c.json(renda, 200);
+    const chaves = calendario.map((ciclo) => ciclo.key).sort();
+    const indice = chaves.indexOf(chave);
+    return c.json(
+      {
+        ...renda,
+        prevCycleKey: chaves[indice - 1] ?? null,
+        nextCycleKey: atual && chave < atual.key ? (chaves[indice + 1] ?? null) : null,
+        fixedIncomes: renda.fixedIncomes.map((fixa) => {
+          const daRenda = base.rendas.find((item) => item.id === fixa.id);
+          if (daRenda === undefined) return fixa;
+          return {
+            ...fixa,
+            limit: {
+              basis: daRenda.basis,
+              baseCents: daRenda.baseCents,
+              average12Cents: mediaDosCiclos(daRenda.porCiclo, 12),
+              // Em dólar, o que conta inclui o que ficou fora: o aviso de 13º e PLR é do salário em real.
+              aboveUsual: fixa.currency === "BRL" && acimaDoNormal(fixa.broughtCents, daRenda.porCiclo),
+            },
+          };
+        }),
+      },
+      200,
+    );
   });
 
   rotas.post("/fixed-incomes/:id/receipts", requireHousehold(resolveSession), async (c) => {
@@ -130,12 +154,14 @@ export function receiptsRoutes(
       id,
       receivedOn: dia,
       amountCents: valor,
+      extraCents: 0,
       confirmedBy: "pessoa",
       manual: true,
       transactionId: null,
       movement: null,
       customName: null,
       counterpartyName: null,
+      originalDescription: null,
       cardInstitution: null,
     };
     return c.json({ receipt: recibo }, 201);

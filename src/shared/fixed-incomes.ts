@@ -1,7 +1,7 @@
 // Renda fixa (TASK-0901): os salários e outras entradas com dia certo. Valores em centavos inteiros na moeda
 // (US$ 2.000,00 = 200000). A validação é a mesma na API e no formulário.
 
-import type { UltimaCotacao } from "./income";
+import { LIMIT_BASES, type LimitBasis, type UltimaCotacao } from "./income";
 
 export const CURRENCIES = ["BRL", "USD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -35,6 +35,25 @@ export const ARRIVAL_SETTINGS_LABELS: Record<Arrival, string> = {
   manual: "Manual",
 };
 
+// O que desta renda vale no limite do ciclo seguinte (TASK-0219): o seletor do editor, a ajuda e o texto do cartão.
+export const LIMIT_BASIS_LABELS: Record<LimitBasis, string> = {
+  ultimo: "Último mês",
+  media3: "3 meses",
+  media12: "12 meses",
+};
+
+export const LIMIT_BASIS_HELP: Record<LimitBasis, string> = {
+  ultimo: "Vale o que caiu no último ciclo. Use quando o salário mudou agora e a média ainda não acompanhou.",
+  media3: "Vale a média dos 3 últimos ciclos. Acompanha as mudanças sem balançar a cada desconto.",
+  media12: "Vale a média dos 12 últimos ciclos. É a mais estável e a que mais demora a mudar.",
+};
+
+export const LIMIT_BASIS_SHORT: Record<LimitBasis, string> = {
+  ultimo: "último mês",
+  media3: "média de 3 meses",
+  media12: "média de 12 meses",
+};
+
 export const FIXED_INCOME_LIMITS = {
   nomeMax: 40,
   textoMin: 3,
@@ -45,7 +64,14 @@ export const FIXED_INCOME_LIMITS = {
 } as const;
 
 // Campos da validação (os nomes são os do corpo da API e os do formulário).
-export type FixedIncomeField = "name" | "currency" | "amountCents" | "usualDay" | "arrival" | "statementText";
+export type FixedIncomeField =
+  | "name"
+  | "currency"
+  | "amountCents"
+  | "usualDay"
+  | "arrival"
+  | "statementText"
+  | "limitBasis";
 
 export type FixedIncomeValues = {
   name: string;
@@ -56,6 +82,7 @@ export type FixedIncomeValues = {
   statementText: string | null;
   // Só vale no dólar. Em real o valor gravado é sempre falso (o banco guarda 0).
   keptUsdIsInvestment: boolean;
+  limitBasis: LimitBasis;
 };
 
 export type ExistingFixedIncome = { id: string; name: string };
@@ -120,6 +147,11 @@ export function validateFixedIncomeInput(
   const arrival = (ARRIVALS as readonly unknown[]).includes(forma) ? (forma as Arrival) : null;
   if (arrival === null) fields.arrival = "Escolha como chega.";
 
+  // Quem não manda a base (um app ainda na versão anterior) fica com a média de 3 meses.
+  const base = dados.limitBasis ?? "media3";
+  const limitBasis = (LIMIT_BASES as readonly unknown[]).includes(base) ? (base as LimitBasis) : null;
+  if (limitBasis === null) fields.limitBasis = "Escolha como o salário entra no limite.";
+
   const textoBruto = typeof dados.statementText === "string" ? dados.statementText.trim() : "";
   let statementText: string | null = null;
   if (textoBruto === "") {
@@ -139,7 +171,8 @@ export function validateFixedIncomeInput(
     currency === null ||
     amountCents === null ||
     usualDay === null ||
-    arrival === null
+    arrival === null ||
+    limitBasis === null
   ) {
     return { ok: false, fields };
   }
@@ -154,6 +187,7 @@ export function validateFixedIncomeInput(
       arrival,
       statementText,
       keptUsdIsInvestment: currency === "USD" ? dados.keptUsdIsInvestment !== false : false,
+      limitBasis,
     },
   };
 }
@@ -184,6 +218,7 @@ export type FixedIncomeDto = {
   arrival: Arrival;
   statementText: string | null;
   keptUsdIsInvestment: boolean;
+  limitBasis: LimitBasis;
   // A cotação do recebimento mais recente da renda (TASK-0902). Nulo sem recebimento com cotação.
   lastFx: UltimaCotacao | null;
 };

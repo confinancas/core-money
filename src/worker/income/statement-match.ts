@@ -42,14 +42,15 @@ const SQL_EXTRATO_DA_RENDA = `SELECT r.transaction_id AS transaction_id, r.cycle
   FROM fixed_income_receipts AS r
   JOIN transactions AS t ON t.id = r.transaction_id AND t.household_id = ?
   WHERE r.fixed_income_id = ? AND r.transaction_id IS NOT NULL AND r.confirmed_by = 'extrato'`;
-// Só o que pode mudar de renda: sem renda, ainda, nos últimos 120 dias (o ciclo atual e o anterior cabem nisso).
+// Só o que pode mudar de renda: sem renda, ainda, nos últimos 13 ciclos (o de hoje e os 12 que a média do limite olha,
+// TASK-0219); um ciclo de transição pode passar de um mês, daí a folga em dias.
 // Movimentos de entrada, como a lista compartilhada da classificação (INCOME_CANDIDATE_MOVEMENTS).
 const MOVIMENTOS_SQL = INCOME_CANDIDATE_MOVEMENTS.map((movimento) => `'${movimento}'`).join(", ");
 
 const SQL_NAO_CLASSIFICADAS = `SELECT id, original_description AS description, local_date AS received_on, cycle_key,
     amount_cents FROM transactions
   WHERE household_id = ? AND hidden = 0 AND removed_at IS NULL AND income_kind IS NULL AND amount_cents > 0
-    AND movement IN (${MOVIMENTOS_SQL}) AND local_date >= date(?, '-120 days')`;
+    AND movement IN (${MOVIMENTOS_SQL}) AND local_date >= date(?, '-430 days')`;
 
 type LinhaDeCiclo = { key: string; starts_on: string; ends_on: string };
 type LinhaDoRecebimento = {
@@ -67,8 +68,9 @@ type LinhaDeCandidata = {
   amount_cents: number;
 };
 
-// Recasamento de uma renda (salvar texto ou forma, ou excluir): só o ciclo atual e o anterior. O extrato dessa renda
-// que não casa mais volta à fila, e as entradas sem renda desses ciclos são recasadas. Uma leitura e uma escrita.
+// Recasamento de uma renda (salvar texto ou forma, ou excluir): o ciclo atual e os 12 anteriores. O extrato dessa renda
+// que não casa mais volta à fila (de renda excluída ou que passou a manual, só o ciclo atual e o anterior: o resto é
+// histórico), e as entradas sem renda desses ciclos são recasadas. Uma leitura e uma escrita.
 export async function rematchFixedIncome(
   db: Db,
   householdId: string,
@@ -89,17 +91,19 @@ export async function rematchFixedIncome(
   const atual = ciclos.find((ciclo) => ciclo.starts_on <= hoje && hoje <= ciclo.ends_on);
   if (!atual) return;
   const posicao = ciclos.indexOf(atual);
-  const anterior = posicao > 0 ? ciclos[posicao - 1] : undefined;
-  const chaves = new Set<string>([atual.key, ...(anterior ? [anterior.key] : [])]);
+  const ultimos = (quantos: number) =>
+    new Set(ciclos.slice(Math.max(0, posicao + 1 - quantos), posicao + 1).map((ciclo) => ciclo.key));
+  const chaves = ultimos(13);
 
   const rendas = ((rendasLidas?.results ?? []) as { id: string; statement_text: string }[]).map((renda) => ({
     id: renda.id,
     statementText: renda.statement_text,
   }));
 
-  // Os recebimentos desta renda nos dois ciclos: se o texto ainda casa com ela, ficam; senão, voltam à fila.
+  // Os recebimentos desta renda que podem voltar: se o texto ainda casa com ela, ficam; senão, voltam à fila.
+  const chavesDaVolta = rendas.some((renda) => renda.id === fixedIncomeId) ? chaves : ultimos(2);
   const doExtrato = ((extratoLido?.results ?? []) as LinhaDoRecebimento[]).filter((linha) =>
-    chaves.has(linha.cycle_key),
+    chavesDaVolta.has(linha.cycle_key),
   );
   const voltam = doExtrato.filter(
     (linha) => casaRendaPeloExtrato(linha.description, rendas) !== fixedIncomeId,
@@ -110,7 +114,7 @@ export async function rematchFixedIncome(
     escritas.push(...removeTransactionReceiptStmt(db, householdId, fixedIncomeId, linha.transaction_id));
   }
 
-  // Candidatas: as sem renda dos dois ciclos, mais as que acabaram de voltar à fila.
+  // Candidatas: as sem renda desses ciclos, mais as que acabaram de voltar à fila.
   const candidatas = [
     ...((candidatasLidas?.results ?? []) as LinhaDeCandidata[]).filter(
       (linha) => linha.cycle_key !== null && chaves.has(linha.cycle_key),

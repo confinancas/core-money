@@ -142,8 +142,8 @@ export function buildHomeViewModel(
 
   const textoDoLimite =
     limite === null || s.limitPct === null
-      ? "Ainda sem renda do ciclo anterior: o limite começa no próximo ciclo."
-      : `${s.limitPct}% da renda de ${(anterior ?? "").toLowerCase()}: fixos, conforto, educação, extras e prazeres. Metas e Investimentos ficam fora. Conta faturas que fecham até ${dm(s.cycle.endsOn)} + Pix e débitos do ciclo.`;
+      ? "Ainda sem salário nos ciclos anteriores: o limite sai dele. Cadastre em Renda › Renda fixa."
+      : `${s.limitPct}% do salário de vocês: fixos, conforto, educação, extras e prazeres. Metas e Investimentos ficam fora. Conta faturas que fecham até ${dm(s.cycle.endsOn)} + Pix e débitos do ciclo.`;
 
   const total = Math.max(1, daysBetween(s.cycle.startsOn, s.cycle.endsOn));
   const pos = (data: string) => Math.min(1, Math.max(0, daysBetween(s.cycle.startsOn, data) / total));
@@ -220,7 +220,7 @@ export function buildHomeViewModel(
         : null,
     deposito,
     renda: {
-      titulo: anterior === null ? "Renda do ciclo anterior" : `Renda de ${anterior.toLowerCase()}`,
+      titulo: "Salário no limite",
       valor: s.prevIncomeCents === null ? null : formatMoney(s.prevIncomeCents),
     },
     insight: h.insight ? { texto: h.insight.text, alerta: h.insight.alert } : null,

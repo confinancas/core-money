@@ -72,8 +72,9 @@ function falso(servidor: Servidor) {
     const caminho = String(entrada);
     const metodo = init?.method ?? "GET";
     chamadas.push(`${metodo} ${caminho}`);
-    if (metodo === "GET" && caminho === "/api/cycle/income") return servidor.rendas();
-    if (metodo === "GET" && caminho === "/api/cycle/income/entries") return servidor.entradas();
+    const semCiclo = caminho.replace("?cycleKey=2026-09", "");
+    if (metodo === "GET" && semCiclo === "/api/cycle/income") return servidor.rendas();
+    if (metodo === "GET" && semCiclo === "/api/cycle/income/entries") return servidor.entradas();
     if (metodo === "POST" && caminho.endsWith("/receipts") && servidor.post) return servidor.post();
     throw new Error(`chamada inesperada: ${metodo} ${caminho}`);
   });
@@ -121,6 +122,25 @@ describe("tela Renda", () => {
     // O formulário fechou: a tela volta ao botão.
     expect(screen.queryByLabelText("Quando caiu")).toBeNull();
     expect(screen.getByRole("button", { name: "Confirmar que caiu" })).toBeTruthy();
+  });
+
+  it("o cartão mostra a base do limite, a média de 12 e o aviso; a seta abre o ciclo anterior (TASK-0219)", async () => {
+    const limit = { basis: "ultimo", baseCents: 410_000, average12Cents: 390_000, aboveUsual: true } as const;
+    const chamadas = falso({
+      rendas: () =>
+        json({ ...ciclo([renda({ received: true, limit })]), prevCycleKey: "2026-09", nextCycleKey: null }),
+      entradas: () => json(entradas()),
+    });
+    montar();
+    expect(await screen.findByText("No limite deste ciclo · último mês")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "4.100,00" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "3.900,00" })).toBeTruthy();
+    expect(screen.getByText(/Veio bem acima do normal/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Próximo ciclo" }).disabled).toBe(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "Ciclo anterior" }));
+    await waitFor(() => expect(conta(chamadas, "GET /api/cycle/income?cycleKey=2026-09")).toBe(1));
+    expect(conta(chamadas, "GET /api/cycle/income/entries?cycleKey=2026-09")).toBe(1);
   });
 
   it("409 ja_confirmada em Ficou tudo em dólar: avisa e lê as duas leituras de novo", async () => {

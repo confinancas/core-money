@@ -12,7 +12,13 @@ import {
   pendingPayablesTotalSql,
 } from "../../../src/worker/payables/pending";
 import { semearPronto } from "../helpers/app";
-import { criarLar, inserirTransacao, type Lar, type TransacaoSemente } from "../helpers/regras";
+import {
+  criarLar,
+  inserirTransacao,
+  type Lar,
+  receberSalario,
+  type TransacaoSemente,
+} from "../helpers/regras";
 
 // Provas da rodada 2 da TASK-0804 (sondas da avaliação de 2026-12-01). Tudo [TEST], D1 local, relógio injetado. Ciclo de hoje 2026-10 (11/10 a 10/11), anterior
 // 2026-09 (11/09 a 10/10). Cada sonda diz a mutação que ela mata.
@@ -39,16 +45,7 @@ async function gastar(lar: Lar, t: TransacaoSemente & { ciclo?: string }): Promi
 async function prepararLar(rendaAnteriorCents: number | null, ate = "2026-10-31"): Promise<Lar> {
   const lar = await criarLar();
   await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", ate);
-  if (rendaAnteriorCents !== null) {
-    await gastar(lar, {
-      movement: "pix_recebido",
-      amountCents: rendaAnteriorCents,
-      descricao: "[TEST] Venda",
-      localDate: "2026-09-20",
-      incomeKind: "variavel",
-      ciclo: "2026-09",
-    });
-  }
+  if (rendaAnteriorCents !== null) await receberSalario(lar, rendaAnteriorCents);
   return lar;
 }
 
@@ -256,14 +253,7 @@ describe("S2 — o lar em toda consulta, inclusive contas fixas, ocorrências, c
     await outroLarCompleto("00000000-0000-4000-8000-000000000001");
 
     await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", "2026-10-31");
-    await gastar(lar, {
-      movement: "pix_recebido",
-      amountCents: 1000000,
-      descricao: "[TEST] Venda",
-      localDate: "2026-09-20",
-      incomeKind: "variavel",
-      ciclo: "2026-09",
-    });
+    await receberSalario(lar, 1000000);
     const luz = await criarConta(lar.householdId, "[TEST] Luz", 40980, "fixos");
     await criarOcorrencia(luz, "2026-09", 30000); // atrasada do ciclo anterior
     await criarConta(lar.householdId, "[TEST] Academia", 15000, "conforto", "cartao");
@@ -533,7 +523,8 @@ describe("S8 — ciclo passado com fotografia gravada, pedido quando o ciclo de 
     const hoje = await resumo(lar, NOVEMBRO_MADRUGADA);
     expect(hoje).toMatchObject({
       provisional: true,
-      spendLimitCents: null,
+      // Média de 3 meses: o salário de setembro e outubro sem salário, 5.000,00 × 65% (TASK-0219).
+      spendLimitCents: 325000,
       cycle: { key: "2026-11", isCurrent: true },
     });
     expect(await resumo(lar, NOVEMBRO_MADRUGADA, "2026-11")).toEqual(hoje);
