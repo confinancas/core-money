@@ -83,6 +83,33 @@ export function removeTransactionReceiptStmt(
   ];
 }
 
+// Tira a classificação que a IA deu a entradas do histórico, com o recebimento dela (TASK-0222). Só o que ainda é da IA:
+// se uma pessoa classificou nesse meio-tempo, nada muda.
+export function limpaClassificacaoDaIaStmts(
+  db: Db,
+  householdId: string,
+  transactionIds: readonly string[],
+): D1PreparedStatement[] {
+  if (transactionIds.length === 0) return [];
+  const daIa = `SELECT t.id FROM json_each(?) AS j CROSS JOIN transactions AS t ON t.id = j.value
+    WHERE t.household_id = ? AND t.categorized_by = 'ia' AND t.income_kind IS NOT NULL`;
+  const ids = JSON.stringify(transactionIds);
+  return [
+    db.$client
+      .prepare(`DELETE FROM fixed_income_receipts WHERE transaction_id IN (${daIa})`)
+      .bind(ids, householdId),
+    db.$client
+      .prepare(
+        `UPDATE transactions SET income_kind = NULL, income_subtype = NULL, fixed_income_id = NULL, categorized_at = NULL,
+           categorized_by = NULL, rule_id = NULL,
+           hidden = CASE WHEN hidden_reason = 'reembolso_terceiros' THEN 0 ELSE hidden END,
+           hidden_reason = CASE WHEN hidden_reason = 'reembolso_terceiros' THEN NULL ELSE hidden_reason END
+         WHERE id IN (${daIa})`,
+      )
+      .bind(ids, householdId),
+  ];
+}
+
 // Apaga todo recebimento da transação (de qualquer renda), conferindo o lar pela própria transação. Entra sempre no
 // lote da troca de classificação (TASK-0903): o estado lido antes pode já ter mudado, e o lote atômico do D1 decide.
 export function clearTransactionReceiptsStmt(

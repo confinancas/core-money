@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/worker/app";
 import { afterIngest } from "../../src/worker/bank/after-ingest";
+import { historicoDaEntradaStmts } from "../../src/worker/income/classification-entradas";
 import { aquecerOPortao, semearPronto } from "./helpers/app";
 import {
   appDoLar,
@@ -11,6 +12,7 @@ import {
   dbDeTeste,
   linhaDa,
   prepararCiclos,
+  recebimentosDa,
   sugerir,
 } from "./helpers/pix-recebido";
 import { AGORA, criarLar, inserirTransacao, type Lar, receberSalario } from "./helpers/regras";
@@ -160,6 +162,75 @@ describe("aceitar a sugestão de salário na fila alcança o histórico", () => 
     expect((await linhaDa(historico))?.income_kind).toBeNull();
     const sobra = await env.DB.prepare("SELECT COUNT(*) AS n FROM fixed_income_receipts").first();
     expect(sobra).toEqual({ n: 0 });
+  });
+});
+
+describe("o texto da renda vence o que a IA classificou sozinha (TASK-0222)", () => {
+  it("salvar a renda liga o que a IA pôs em variável, reembolso ou outra renda; o que a pessoa escolheu fica", async () => {
+    const lar = await criarLar();
+    await prepararCiclos(lar);
+    const db = dbDeTeste();
+    const outraRenda = await criarRenda(lar, "[TEST] Outra renda");
+    const daIa =
+      (kind: string, extras: { subtipo?: string; rendaId?: string } = {}) =>
+      async (valor: number) => {
+        const id = await criarDeposito(lar, valor, "[TEST] PAGTO ADIANT SALARIAL", { backfill: true });
+        await sugerir(id, { kind, ...extras });
+        await db.$client.batch(historicoDaEntradaStmts(db, lar.householdId, id, AGORA));
+        expect(await linhaDa(id)).toMatchObject({ income_kind: kind, categorized_by: "ia" });
+        return id;
+      };
+    const ligar = async () => [
+      await daIa("variavel", { subtipo: "outro" })(100_000),
+      await daIa("reembolso")(200_000),
+      await daIa("parte_salario", { rendaId: outraRenda })(300_000),
+    ];
+    const primeiros = await ligar();
+    const app = appDoLar(lar);
+    const daPessoa = await criarDeposito(lar, 50_000, "[TEST] PAGTO ADIANT SALARIAL");
+    await chamar(app, "PUT", rota(daPessoa), {
+      option: "variavel",
+      incomeSubtype: "venda",
+      remember: false,
+    });
+    const outroTexto = await criarDeposito(lar, 70_000, "[TEST] CASHBACK", { backfill: true });
+    await env.DB.prepare(
+      "UPDATE transactions SET income_kind = 'variavel', income_subtype = 'cashback', categorized_by = 'ia', categorized_at = ? WHERE id = ?",
+    )
+      .bind(AGORA, outroTexto)
+      .run();
+
+    const criada = await chamar(app, "POST", "/api/fixed-incomes", {
+      name: "[TEST] Salário",
+      currency: "BRL",
+      amountCents: 600_000,
+      usualDay: 5,
+      arrival: "auto",
+      statementText: "salari",
+    });
+    expect(criada.status).toBe(201);
+    const id = criada.corpo.fixedIncome.id;
+    const conferir = async (ids: string[]) => {
+      for (const deposito of ids) {
+        expect(await linhaDa(deposito)).toMatchObject({
+          income_kind: "parte_salario",
+          income_subtype: null,
+          fixed_income_id: id,
+          hidden: 0,
+          hidden_reason: null,
+          categorized_by: "regra",
+        });
+        expect(await recebimentosDa(deposito)).toEqual([{ fixed_income_id: id, confirmed_by: "extrato" }]);
+      }
+    };
+    await conferir(primeiros);
+    expect(await linhaDa(daPessoa)).toMatchObject({ income_kind: "variavel", categorized_by: lar.memberId });
+    expect(await linhaDa(outroTexto)).toMatchObject({ income_kind: "variavel", categorized_by: "ia" });
+
+    // Histórico que a IA classificou depois: salvar a renda de novo, sem mudar o texto, também liga.
+    const segundos = await ligar();
+    expect((await chamar(app, "PATCH", `/api/fixed-incomes/${id}`, { usualDay: 6 })).status).toBe(200);
+    await conferir([...primeiros, ...segundos]);
   });
 });
 

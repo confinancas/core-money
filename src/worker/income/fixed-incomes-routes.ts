@@ -139,10 +139,9 @@ export function fixedIncomesRoutes(
     const gravada = await atualizarRendaFixa(c.var.db, householdId, id, validacao.values);
     if (!gravada) return apiError(c, 404, "nao_encontrada");
 
-    // Texto do extrato ou forma mudou: as entradas dos últimos 13 ciclos são recasadas.
-    const mudouCasamento =
-      validacao.values.statementText !== atual.statement_text || validacao.values.arrival !== atual.arrival;
-    if (mudouCasamento) await rematchFixedIncome(c.var.db, householdId, id, agora());
+    // As entradas dos últimos 13 ciclos são recasadas em todo salvamento, também sem mudar o texto: é assim que o casal
+    // refaz a ligação de um histórico que a IA classificou antes (TASK-0222).
+    await rematchFixedIncome(c.var.db, householdId, id, agora());
 
     const ultimas = await lerUltimasCotacoes(c.var.db, householdId);
     return c.json({ fixedIncome: dtoDosValores(id, validacao.values, ultimas.get(id) ?? null) }, 200);
