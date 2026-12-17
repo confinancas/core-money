@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { CorpoDaDespesaSchema } from "../../shared/api/manual-expenses";
 import {
   CorpoDoCardPaymentSchema,
   CorpoDoPatchSchema,
@@ -10,6 +11,7 @@ import { getSession, requireHousehold, type SessionResolver } from "../household
 import { apiError } from "../http/errors";
 import { marcarPagamentoDeCartao } from "../transactions/card-payment";
 import { getTransactionDetail, patchTransaction } from "../transactions/detail";
+import { apagarDespesa, lancarDespesa } from "../transactions/manual";
 
 // Compra (TASK-0403): GET /api/transactions/:id e PATCH /api/transactions/:id. Sessão obrigatória, e tudo do lar da
 // sessão: transação de outro lar responde 404, como uma que não existe. Montada em /api/transactions, junto das rotas
@@ -23,6 +25,33 @@ export function transacoesDetalheRoutes(
 ): Hono<AppEnv> {
   const rotas = new Hono<AppEnv>();
   rotas.use(requireHousehold(resolveSession));
+
+  // Despesa lançada à mão (TASK-0223).
+  rotas.post("/", async (c) => {
+    const { householdId, memberId } = getSession(c);
+    let bruto: unknown;
+    try {
+      bruto = await c.req.json();
+    } catch {
+      return dadosInvalidos(c);
+    }
+    const corpo = CorpoDaDespesaSchema.safeParse(bruto);
+    if (!corpo.success) {
+      const fields = Object.fromEntries(
+        corpo.error.issues.map((erro) => [String(erro.path[0] ?? "corpo"), erro.message]),
+      );
+      return apiError(c, 422, "validacao", undefined, { fields });
+    }
+    const resultado = await lancarDespesa(c.var.db, householdId, memberId, corpo.data, agora());
+    if (!resultado.ok) return apiError(c, 422, "validacao", undefined, { fields: resultado.fields });
+    return c.json(resultado.despesa, 201);
+  });
+
+  rotas.delete("/:id", async (c) => {
+    const { householdId } = getSession(c);
+    const apagou = await apagarDespesa(c.var.db, householdId, c.req.param("id"), agora());
+    return apagou ? c.body(null, 204) : apiError(c, 404, "not_found", "Despesa não encontrada.");
+  });
 
   rotas.get("/:id", async (c) => {
     const { householdId } = getSession(c);

@@ -169,18 +169,39 @@ export function FixedIncomeCard({
         </ul>
       )}
 
+      {dolar && renda.paidCents > 0 && (
+        <div className={LINHA}>
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[15px] font-semibold text-ink">Despesas pagas direto dele</span>
+            <span className="text-[12px] text-ink-2">Lançadas à mão, fora do limite do mês</span>
+          </span>
+          <Money cents={renda.paidCents} className="text-[15px] font-bold text-ink-2" />
+        </div>
+      )}
+
       {mostraFicouEmDolar(renda) && (
         <div className={LINHA}>
           <span className="flex flex-col gap-0.5">
             <span className="text-[15px] font-semibold text-ink">Ficou em dólar</span>
             <span className="flex items-center gap-2 text-[12px] text-ink-2">
-              Previsto − trazido
+              {renda.paidCents > 0 ? "Previsto − trazido − despesas" : "Previsto − trazido"}
               <span className="rounded-full bg-success-bg px-2 py-0.5 text-[11px] font-extrabold text-success-ink">
                 Investimento
               </span>
             </span>
           </span>
           <Money cents={renda.keptCents} className="text-[15px] font-bold text-ink-2" />
+        </div>
+      )}
+
+      {dolar && (
+        <div className="border-t border-divider py-3">
+          <Link
+            to={`/gastos/atual?lancar=${encodeURIComponent(renda.id)}`}
+            className="flex min-h-11 items-center text-[14px] font-bold text-primary no-underline"
+          >
+            Lançar imposto ou despesa paga direto dele
+          </Link>
         </div>
       )}
 

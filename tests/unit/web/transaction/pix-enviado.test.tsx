@@ -47,6 +47,8 @@ const PIX = {
     pixKeyMasked: null,
   },
   origin: { institution: "[TEST] Banco", connectionLabel: "[TEST] Conexão" },
+  manual: false,
+  paidFromIncome: null,
   cardWouldAccept: false,
   isCardPayment: false,
   fixedBill: null,

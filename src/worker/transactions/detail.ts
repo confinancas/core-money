@@ -5,6 +5,7 @@ import { docKindDe } from "../../shared/transactions/counterparty";
 import { displayName } from "../../shared/transactions/display-name";
 import type { Db } from "../db/client";
 import { assertSpendTypeAllowed } from "../spend-types/resolve";
+import { idDoManual } from "./manual";
 
 // Compra (TASK-0403): o detalhe e o PATCH de nome próprio, tipo e ocultar. Toda leitura e escrita filtra pelo lar da
 // sessão (id de outro lar é "não encontrada"). A descrição original nunca é gravada aqui. A categoria não passa por
@@ -43,7 +44,8 @@ const SQL_DETALHE = `SELECT t.id AS id, t.movement AS movement, t.local_date AS 
     t.spend_type_source AS spend_type_source, t.hidden AS hidden, t.hidden_reason AS hidden_reason,
     t.installment_number AS installment_number, t.installment_total AS installment_total,
     t.card_id AS card_id, c.last4 AS card_last4, cbi.institution_name AS card_bank,
-    t.account_id AS account_id, abi.institution_name AS account_bank,
+    t.account_id AS account_id, abi.institution_name AS account_bank, t.household_id AS household_id,
+    CASE WHEN t.amount_cents < 0 THEN fi.name END AS paid_from_income,
     b.closes_on AS bill_closes_on, b.due_on AS bill_due_on,
     t.cycle_key AS cycle_key, k.starts_on AS cycle_starts_on, k.ends_on AS cycle_ends_on,
     h.cycle_start_day AS dia_do_lar, fb.id AS fixed_bill_id, fb.name AS fixed_bill_name
@@ -60,6 +62,7 @@ const SQL_DETALHE = `SELECT t.id AS id, t.movement AS movement, t.local_date AS 
     LEFT JOIN bills AS b ON b.id = t.bill_id
     LEFT JOIN cycles AS k ON k.household_id = t.household_id AND k.key = t.cycle_key
     LEFT JOIN fixed_bills AS fb ON fb.id = t.fixed_bill_id AND fb.household_id = t.household_id
+    LEFT JOIN fixed_incomes AS fi ON fi.id = t.fixed_income_id AND fi.household_id = t.household_id
   WHERE t.id = ? AND t.household_id = ? AND t.removed_at IS NULL`;
 
 type LinhaDoDetalhe = {
@@ -95,6 +98,8 @@ type LinhaDoDetalhe = {
   card_bank: string | null;
   account_id: string | null;
   account_bank: string | null;
+  household_id: string;
+  paid_from_income: string | null;
   bill_closes_on: string | null;
   bill_due_on: string | null;
   cycle_key: string | null;
@@ -181,9 +186,11 @@ export function paraDetalhe(linha: LinhaDoDetalhe): DetalheDaCompra {
     linha.account_id !== null
       ? { institution: linha.account_bank, connectionLabel: linha.connection_label }
       : null;
+  const manual = linha.account_id !== null && linha.account_id === idDoManual(linha.household_id);
   const pagamentoDeCartao = linha.movement === "pagamento_fatura";
   // "É pagamento de cartão" só em saída de conta, não ocultada, e sem cartão (a regra da TASK-0404, cenários 16 a 18).
   const podeMarcarPagamento =
+    !manual &&
     linha.card_id === null &&
     linha.hidden === 0 &&
     linha.amount_cents < 0 &&
@@ -214,6 +221,8 @@ export function paraDetalhe(linha: LinhaDoDetalhe): DetalheDaCompra {
     installment: parcela,
     card: cartao,
     account: conta,
+    manual,
+    paidFromIncome: linha.paid_from_income,
     bill: fatura,
     cycle: cicloDaLinha(linha),
     counterparty: contraparte,

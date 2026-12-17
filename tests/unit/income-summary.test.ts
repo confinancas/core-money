@@ -35,6 +35,41 @@ const dolar = (sobrescrito: Partial<RendaNoCiclo>): RendaNoCiclo => ({
   ...sobrescrito,
 });
 
+describe("despesas pagas direto do salário em dólar (TASK-0223)", () => {
+  it("saem do que ficou, não da renda total, e a base do limite é o líquido", () => {
+    const resumo = summarizeCycleIncome(
+      [dolar({ recebidoCents: 400_000, recebimentos: 1, pagoCents: 300_000 })],
+      0,
+    );
+    expect(resumo).toMatchObject({
+      totalCents: 1_100_000,
+      keptUsdInvestedCents: 400_000,
+      paidFromUsdCents: 300_000,
+    });
+    expect(resumo.fixedIncomes[0]).toMatchObject({ keptCents: 400_000, contribuiCents: 800_000 });
+  });
+
+  it("nunca passam do que ficou fora; o que o casal não investe também paga; sem recebimento, nada conta", () => {
+    const base = { recebidoCents: 400_000, recebimentos: 1 };
+    const um = (extra: Partial<RendaNoCiclo>) => summarizeCycleIncome([dolar({ ...base, ...extra })], 0);
+    expect(um({ pagoCents: 900_000 })).toMatchObject({
+      totalCents: 1_100_000,
+      keptUsdInvestedCents: 0,
+      paidFromUsdCents: 700_000,
+    });
+    expect(um({ pagoCents: 300_000, keptUsdIsInvestment: false })).toMatchObject({
+      totalCents: 700_000,
+      keptUsdInvestedCents: 0,
+      paidFromUsdCents: 300_000,
+    });
+    expect(um({ pagoCents: 300_000, recebidoCents: 0, recebimentos: 0 }).totalCents).toBe(0);
+    expect(um({ pagoCents: 300_000, fxRate: null })).toMatchObject({
+      totalCents: 400_000,
+      paidFromUsdCents: 0,
+    });
+  });
+});
+
 const umaRenda = (renda: RendaNoCiclo, variavel = 0) => summarizeCycleIncome([renda], variavel);
 
 describe("summarizeCycleIncome: os números do protótipo", () => {

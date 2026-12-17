@@ -8,8 +8,8 @@ import {
 } from "../../shared/income";
 import type { Db } from "../db/client";
 
-// Renda do ciclo (TASK-0902): um lote de quatro leituras (o ciclo, as rendas do ciclo, os recebimentos com a transação
-// e a soma da variável) e a conta pura de src/shared/income.ts. Nada de soma por JavaScript sobre o lar inteiro: só o
+// Renda do ciclo (TASK-0902): um lote de cinco leituras (o ciclo, as rendas do ciclo, os recebimentos com a transação,
+// a soma da variável e as despesas pagas direto de cada renda) e a conta pura de src/shared/income.ts. Nada de soma por JavaScript sobre o lar inteiro: só o
 // que é do ciclo entra nas leituras.
 
 const SQL_CICLO =
@@ -48,6 +48,15 @@ const SQL_RECEBIMENTOS = `SELECT r.id AS id, r.fixed_income_id AS fixed_income_i
 const SQL_VARIAVEL = `SELECT COALESCE(SUM(amount_cents), 0) AS total FROM transactions
   WHERE household_id = ? AND cycle_key = ? AND hidden = 0 AND removed_at IS NULL
     AND (income_kind = 'variavel' OR (income_kind IS NULL AND movement = 'rendimento'))`;
+
+// Despesas pagas direto de cada renda (TASK-0223): saídas com fixed_income_id, por ciclo.
+export const sqlPagoDaRenda = (
+  ciclos: string,
+) => `SELECT fixed_income_id, cycle_key, -SUM(amount_cents) AS cents FROM transactions
+  WHERE household_id = ? AND cycle_key IN (${ciclos}) AND amount_cents < 0 AND fixed_income_id IS NOT NULL
+    AND hidden = 0 AND removed_at IS NULL
+  GROUP BY fixed_income_id, cycle_key`;
+export type LinhaDePago = { fixed_income_id: string; cycle_key: string; cents: number };
 
 export type { ReciboDaRenda, RendaDoCiclo, RendaDoCicloResposta };
 
@@ -98,11 +107,12 @@ export async function computeCycleIncome(
   householdId: string,
   cycleKey: string,
 ): Promise<RendaDoCicloResposta | null> {
-  const [cicloLido, rendasLidas, recebimentosLidos, variavelLida] = await db.$client.batch([
+  const [cicloLido, rendasLidas, recebimentosLidos, variavelLida, pagoLido] = await db.$client.batch([
     db.$client.prepare(SQL_CICLO).bind(householdId, cycleKey),
     db.$client.prepare(SQL_RENDAS).bind(householdId, cycleKey),
     db.$client.prepare(SQL_RECEBIMENTOS).bind(householdId, cycleKey),
     db.$client.prepare(SQL_VARIAVEL).bind(householdId, cycleKey),
+    db.$client.prepare(sqlPagoDaRenda("?")).bind(householdId, cycleKey),
   ]);
   const ciclo = (cicloLido?.results ?? [])[0] as
     | { key: string; starts_on: string; ends_on: string; income_snapshot_json: string | null }
@@ -118,6 +128,10 @@ export async function computeCycleIncome(
     porRenda.set(recebimento.fixed_income_id, grupo);
   }
 
+  const pago = new Map(
+    ((pagoLido?.results ?? []) as LinhaDePago[]).map((linha) => [linha.fixed_income_id, linha.cents]),
+  );
+
   const rendas = (rendasLidas?.results ?? []) as LinhaDeRenda[];
   const entradas: RendaNoCiclo[] = rendas.map((renda) => {
     const grupo = porRenda.get(renda.id) ?? [];
@@ -131,6 +145,7 @@ export async function computeCycleIncome(
       recebimentos: grupo.length,
       fxRate: comCotacao?.fx_rate ?? null,
       previstoCongeladoCents: congelados[renda.id],
+      pagoCents: pago.get(renda.id) ?? 0,
     };
   });
 
@@ -161,6 +176,7 @@ export async function computeCycleIncome(
       expectedBrlCents: item?.expectedBrlCents ?? null,
       broughtCents: item?.broughtCents ?? 0,
       keptCents: item?.keptCents ?? 0,
+      paidCents: pago.get(renda.id) ?? 0,
       fx,
       fxPending: item?.fxPending ?? false,
       receipts: grupo.map(
@@ -190,6 +206,7 @@ export async function computeCycleIncome(
     brazilSalariesCents: resumo.brazilSalariesCents,
     variableCents: resumo.variableCents,
     keptUsdInvestedCents: resumo.keptUsdInvestedCents,
+    paidFromUsdCents: resumo.paidFromUsdCents,
     fixedIncomes,
   };
 }

@@ -18,6 +18,7 @@ import { GreenTop } from "../components/ui/green-top";
 import { SkeletonCard } from "../components/ui/skeleton";
 import { useQueueNavigation } from "../hooks/useQueueNavigation";
 import { ApiError } from "../lib/api";
+import { ApagarDespesa } from "./transaction/ApagarDespesa";
 import { CardPaymentToggle } from "./transaction/CardPaymentToggle";
 import { CategoryCard } from "./transaction/CategoryCard";
 import { DetailRows } from "./transaction/DetailRows";
@@ -219,6 +220,7 @@ export function Compra() {
           aoSalvarNome={salvarNome}
           matchLabel={matchLabel}
           aoAlternarPagamento={alternarPagamento}
+          aoApagar={voltar}
           aoMudarContaFixa={(conta) =>
             setDados((atual) => (atual === null ? atual : { ...atual, fixedBill: conta }))
           }
@@ -240,6 +242,7 @@ function Corpo({
   aoAlternarOcultar,
   aoSalvarNome,
   aoAlternarPagamento,
+  aoApagar,
   aoMudarContaFixa,
   fila,
   aoProximo,
@@ -254,6 +257,7 @@ function Corpo({
   aoAlternarOcultar: (oculta: boolean) => void;
   aoSalvarNome: (nome: string | null, comRegra: boolean) => Promise<ResultadoDoNome>;
   aoAlternarPagamento: (ligada: boolean) => void;
+  aoApagar: () => void;
   aoMudarContaFixa: (conta: { id: string; name: string } | null) => void;
   matchLabel: string | null;
   fila: { faltam: number; position: number | null; total: number } | null;
@@ -295,8 +299,12 @@ function Corpo({
             aoMudar={aoAlternarPagamento}
           />
         )}
-        {podeOcultar(dados) && (
-          <HideToggle hidden={dados.hidden} erro={erros.ocultar ?? null} aoMudar={aoAlternarOcultar} />
+        {dados.manual ? (
+          <ApagarDespesa transacaoId={dados.id} aoApagar={aoApagar} />
+        ) : (
+          podeOcultar(dados) && (
+            <HideToggle hidden={dados.hidden} erro={erros.ocultar ?? null} aoMudar={aoAlternarOcultar} />
+          )
         )}
         {fila !== null && (
           <QueueFooter

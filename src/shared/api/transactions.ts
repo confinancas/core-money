@@ -44,6 +44,9 @@ export const DetalheDaCompraSchema = z.object({
   installment: z.object({ number: z.number().int(), total: z.number().int() }).nullable(),
   card: z.object({ id: z.string(), label: z.string(), last4: z.string() }).nullable(),
   account: z.object({ id: z.string(), label: z.string() }).nullable(),
+  // Despesa lançada à mão (TASK-0223), e a renda em dólar que a pagou.
+  manual: z.boolean(),
+  paidFromIncome: z.string().nullable(),
   bill: z.object({ closesOn: z.string(), dueOn: z.string().nullable() }).nullable(),
   cycle: z.object({ key: z.string(), startsOn: z.string(), endsOn: z.string() }).nullable(),
   // Pix enviado e TED (TASK-0404): só nesses movimentos a contraparte vem preenchida; nos outros, null.

@@ -35,6 +35,8 @@ const DETALHE = {
   cycle: null,
   counterparty: null,
   origin: null,
+  manual: false,
+  paidFromIncome: null,
   cardWouldAccept: false,
   isCardPayment: false,
   fixedBill: null,

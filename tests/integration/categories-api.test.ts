@@ -81,7 +81,7 @@ beforeEach(async () => {
 });
 
 describe("GET /api/categories: semente", () => {
-  it("lar sem categorias: a primeira leitura traz as 15 da semente, na ordem, com subcategorias abaixo da principal", async () => {
+  it("lar sem categorias: a primeira leitura traz as 16 da semente, na ordem, com subcategorias abaixo da principal", async () => {
     const { householdId, memberId } = await criarLar();
     const app = appDoLar(householdId, memberId);
 
@@ -93,15 +93,15 @@ describe("GET /api/categories: semente", () => {
     expect(achar(lista, "Saúde").id).toBe(`seed:${householdId}:saude`);
   });
 
-  it("duas leituras ao mesmo tempo: o lar fica com exatamente 15 categorias", async () => {
+  it("duas leituras ao mesmo tempo: o lar fica com exatamente 16 categorias", async () => {
     const { householdId, memberId } = await criarLar();
     const app = appDoLar(householdId, memberId);
 
     const [primeira, segunda] = await Promise.all([listar(app), listar(app)]);
-    expect(primeira).toHaveLength(15);
-    expect(segunda).toHaveLength(15);
+    expect(primeira).toHaveLength(16);
+    expect(segunda).toHaveLength(16);
 
-    expect(await listar(app)).toHaveLength(15);
+    expect(await listar(app)).toHaveLength(16);
   });
 
   it("arquivar tudo e abrir de novo não semeia de novo: a lista vem vazia, e 'Nova categoria' segue disponível", async () => {
@@ -114,7 +114,7 @@ describe("GET /api/categories: semente", () => {
     }
 
     expect(await listar(app)).toEqual([]);
-    expect(await listar(app, true)).toHaveLength(15);
+    expect(await listar(app, true)).toHaveLength(16);
     expect((await callApi(app, "POST", "/api/categories", SEMPRE_VALIDA)).status).toBe(201);
   });
 
@@ -127,7 +127,7 @@ describe("GET /api/categories: semente", () => {
     expect((await listar(app)).map((categoria) => categoria.name)).not.toContain("Mercado");
     const comArquivadas = await listar(app, true);
     expect(achar(comArquivadas, "Mercado").archived).toBe(true);
-    expect(comArquivadas).toHaveLength(15);
+    expect(comArquivadas).toHaveLength(16);
   });
 });
 
@@ -179,7 +179,7 @@ describe("POST /api/categories", () => {
       error: "validacao",
       fields: { name: "Já existe uma categoria com esse nome." },
     });
-    expect(await listar(app)).toHaveLength(15);
+    expect(await listar(app)).toHaveLength(16);
   });
 
   it("subcategoria de uma subcategoria pela API → 422 'Escolha uma categoria principal.'", async () => {
@@ -409,7 +409,7 @@ describe("lares e sessão", () => {
     const doB = achar(await listar(appB), "Mercado");
 
     expect(doA.id).not.toBe(doB.id);
-    expect(await listar(appB)).toHaveLength(15);
+    expect(await listar(appB)).toHaveLength(16);
   });
 
   it("PATCH numa categoria de outro lar → 404 nao_encontrada, sem revelar, e a categoria segue como estava", async () => {

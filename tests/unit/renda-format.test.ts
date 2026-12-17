@@ -45,6 +45,7 @@ const renda = (extras: Partial<RendaDoCiclo> = {}): RendaDoCiclo => ({
   expectedBrlCents: 500_000,
   broughtCents: 0,
   keptCents: 0,
+  paidCents: 0,
   fx: null,
   fxPending: false,
   receipts: [],

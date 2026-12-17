@@ -210,7 +210,7 @@ describe("GET /api/categorization/status", () => {
       await callApi(appDoLar(lar), "GET", "/api/categorization/status")
     ).json()) as Record<string, unknown>;
     expect(corpo).toMatchObject({
-      categoriesCount: 15,
+      categoriesCount: 16,
       activeRulesCount: 2,
       keyMasked: null,
       keyState: "sem_chave",

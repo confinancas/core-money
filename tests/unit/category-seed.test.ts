@@ -7,8 +7,8 @@ const cores = new Set<string>(CATEGORY_PALETTE.map((paleta) => paleta.cor));
 const tipos = new Set(SPEND_TYPES.map((tipo) => tipo.id));
 
 describe("semente de categorias", () => {
-  it("tem 15 categorias: as 12 da lista mais Manutenção do carro, Academia e Farmácia", () => {
-    expect(CATEGORY_SEED).toHaveLength(15);
+  it("tem 16 categorias: as 13 da lista mais Manutenção do carro, Academia e Farmácia", () => {
+    expect(CATEGORY_SEED).toHaveLength(16);
     const subcategorias = CATEGORY_SEED.filter((semente) => semente.pai !== null).map((s) => s.nome);
     expect(subcategorias.sort()).toEqual(["Academia", "Farmácia", "Manutenção do carro"]);
   });

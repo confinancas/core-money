@@ -1,7 +1,7 @@
 import type { CategoryRef } from "../../shared/categories";
 import type { SpendType } from "../../shared/spend-types";
 
-// Dados puros da semente (TASK-0301, decisão de 2026-11-03): 12 linhas da lista básica mais as três subcategorias
+// Dados puros da semente (TASK-0301, decisão de 2026-11-03): 13 linhas da lista básica mais as três subcategorias
 // que a tela de tipos usa. Os ids são determinísticos por lar, então duas leituras simultâneas não duplicam nada.
 // Sem acesso ao D1 aqui: o teste unitário lê estes dados direto.
 export type SementeCategoria = {
@@ -42,6 +42,7 @@ export const CATEGORY_SEED: readonly SementeCategoria[] = [
   { slug: "lazer", nome: "Lazer", pai: null, cor: "#13B5A6", tipo: "prazeres", sort: 0 },
   { slug: "presentes", nome: "Presentes", pai: null, cor: "#F9A8C9", tipo: null, sort: 0 },
   { slug: "servicos", nome: "Serviços", pai: null, cor: "#1B84F2", tipo: null, sort: 0 },
+  { slug: "impostos", nome: "Impostos", pai: null, cor: "#C4995B", tipo: "fixos", sort: 0 },
   { slug: "outros", nome: "Outros", pai: null, cor: "#8794A8", tipo: null, sort: 1 },
 ];
 

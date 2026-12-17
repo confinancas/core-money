@@ -6,10 +6,16 @@ import {
   summarizeCycleIncome,
 } from "../../shared/income";
 import type { Db } from "../db/client";
-import { previstosCongelados, SALARIO_DO_RECEBIMENTO } from "./cycle-income";
+import {
+  type LinhaDePago,
+  previstosCongelados,
+  SALARIO_DO_RECEBIMENTO,
+  sqlPagoDaRenda,
+} from "./cycle-income";
 
 // Base do limite de um ciclo (TASK-0219): só os salários, sem os extras e sem a renda variável, cada um pela conta que
-// o casal escolheu (último ciclo, média de 3 ou de 12). Um lote de três leituras, só dos 12 ciclos anteriores.
+// o casal escolheu (último ciclo, média de 3 ou de 12). Do salário em dólar sai o que pagou despesas direto dele
+// (TASK-0223). Um lote de quatro leituras, só dos 12 ciclos anteriores.
 
 const CICLOS_ANTERIORES = "FROM cycles WHERE household_id = ? AND key < ? ORDER BY key DESC LIMIT 12";
 const SQL_CICLOS = `SELECT key, income_snapshot_json ${CICLOS_ANTERIORES}`;
@@ -59,10 +65,13 @@ export type BaseDoLimite = {
 };
 
 export async function computeLimitBase(db: Db, householdId: string, cycleKey: string): Promise<BaseDoLimite> {
-  const [ciclosLidos, rendasLidas, recebidoLido] = await db.$client.batch([
+  const [ciclosLidos, rendasLidas, recebidoLido, pagoLido] = await db.$client.batch([
     db.$client.prepare(SQL_CICLOS).bind(householdId, cycleKey),
     db.$client.prepare(SQL_RENDAS).bind(householdId),
     db.$client.prepare(SQL_RECEBIDO).bind(householdId, householdId, cycleKey),
+    db.$client
+      .prepare(sqlPagoDaRenda(`SELECT key ${CICLOS_ANTERIORES}`))
+      .bind(householdId, householdId, cycleKey),
   ]);
   const ciclos = ((ciclosLidos?.results ?? []) as { key: string; income_snapshot_json: string | null }[])
     .reverse()
@@ -71,6 +80,13 @@ export async function computeLimitBase(db: Db, householdId: string, cycleKey: st
     ((recebidoLido?.results ?? []) as LinhaDeRecebido[]).map((linha) => [
       `${linha.fixed_income_id}|${linha.cycle_key}`,
       linha,
+    ]),
+  );
+
+  const pago = new Map(
+    ((pagoLido?.results ?? []) as LinhaDePago[]).map((linha) => [
+      `${linha.fixed_income_id}|${linha.cycle_key}`,
+      linha.cents,
     ]),
   );
 
@@ -87,6 +103,7 @@ export async function computeLimitBase(db: Db, householdId: string, cycleKey: st
         recebimentos: linha?.n ?? 0,
         fxRate: linha?.fx_rate ?? null,
         previstoCongeladoCents: ciclo.previstos[renda.id],
+        pagoCents: pago.get(`${renda.id}|${ciclo.key}`) ?? 0,
       };
       const resumo = summarizeCycleIncome([noCiclo], 0).fixedIncomes[0];
       const existia = renda.arquivada === 0 || linha !== undefined;
