@@ -133,7 +133,7 @@ test("abre com o limite do ciclo, a distribuição e a categoria com o tipo da s
   await expect(page.getByTestId("total-distribuicao")).toHaveText("100%");
   await expect(page.getByTestId("valor-limite")).not.toHaveText("—");
   await expect(
-    page.getByText("65% da renda do ciclo anterior · Fixos + Conforto + Educação + Extras + Prazeres"),
+    page.getByText("65% do salário de vocês · Fixos + Conforto + Educação + Extras + Prazeres"),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Mercado: Custos fixos. Trocar o tipo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Academia: Custos fixos. Trocar o tipo" })).toBeVisible();

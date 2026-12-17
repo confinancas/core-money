@@ -37,13 +37,11 @@ test.afterEach(() => {
   executaSql("pronta", `DELETE FROM cycles WHERE household_id = '${LAR}'`);
 });
 
-test("com a fotografia, a linha mostra a renda de dezembro e o valor, e leva aos tipos de gasto", async ({
-  page,
-}) => {
+test("com a fotografia, a linha mostra o salário e o valor, e leva aos tipos de gasto", async ({ page }) => {
   semeiaCiclos(true);
   await page.goto("/configuracoes");
   const linha = page.getByRole("link", { name: /Limite de gasto do ciclo/ });
-  await expect(linha).toContainText("Automática · 65% da renda de dezembro");
+  await expect(linha).toContainText("Automática · 65% do salário de vocês");
   await expect(linha).toContainText("10.769,66");
   await linha.click();
   await expect(page).toHaveURL(/\/configuracoes\/tipos-de-gasto$/);

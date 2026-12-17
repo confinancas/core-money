@@ -42,7 +42,20 @@ describe("validateFixedIncomeInput: tabela de validação", () => {
         arrival: "auto",
         statementText: "SALARIO",
         keptUsdIsInvestment: false,
+        limitBasis: "media3",
       },
+    });
+  });
+
+  it("base do limite: aceita as três opções; outra coisa é erro (TASK-0219)", () => {
+    for (const limitBasis of ["ultimo", "media3", "media12"]) {
+      expect(validateFixedIncomeInput(comCampo("limitBasis", limitBasis), semNomes)).toMatchObject({
+        ok: true,
+        values: { limitBasis },
+      });
+    }
+    expect(erroDe(comCampo("limitBasis", "media6"))).toEqual({
+      limitBasis: "Escolha como o salário entra no limite.",
     });
   });
 

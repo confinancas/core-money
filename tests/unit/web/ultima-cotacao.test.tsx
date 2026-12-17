@@ -16,6 +16,7 @@ const DOLAR: FixedIncomeDto = {
   arrival: "partes",
   statementText: "[TEST] PAGADORA EXTERIOR",
   keptUsdIsInvestment: true,
+  limitBasis: "media3",
   lastFx: { rateE4: 55000, rate: "5,50", date: "2026-10-05" },
 };
 

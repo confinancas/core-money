@@ -14,8 +14,11 @@ import {
   type Currency,
   type FixedIncomeDto,
   type FixedIncomeField,
+  LIMIT_BASIS_HELP,
+  LIMIT_BASIS_LABELS,
   validateFixedIncomeInput,
 } from "../../../shared/fixed-incomes";
+import { LIMIT_BASES, type LimitBasis } from "../../../shared/income";
 import { formatMoneyInput, parseMoneyInput } from "../../../shared/money-input";
 import { createFixedIncome, deleteFixedIncome, updateFixedIncome } from "../../api/fixed-incomes";
 import { MoneyInput } from "../../components/MoneyInput";
@@ -31,6 +34,7 @@ const OPCOES_DE_MOEDA = [
   { value: "BRL", label: "Real" },
   { value: "USD", label: "Dólar" },
 ];
+const OPCOES_DE_BASE = LIMIT_BASES.map((base) => ({ value: base, label: LIMIT_BASIS_LABELS[base] }));
 
 type Props = {
   renda: FixedIncomeDto | null;
@@ -55,6 +59,7 @@ export function FixedIncomeEditor({ renda, existentes, aoSalvar, aoExcluir, aoNa
   const [ficaEmDolar, setFicaEmDolar] = useState(
     renda?.currency === "USD" ? renda.keptUsdIsInvestment : true,
   );
+  const [base, setBase] = useState<LimitBasis>(renda?.limitBasis ?? "media3");
   const [erros, setErros] = useState<Partial<Record<FixedIncomeField, string>>>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -78,6 +83,7 @@ export function FixedIncomeEditor({ renda, existentes, aoSalvar, aoExcluir, aoNa
         arrival: forma,
         statementText: textoDoExtrato,
         keptUsdIsInvestment: ficaEmDolar,
+        limitBasis: base,
       },
       existentes,
       renda?.id,
@@ -171,6 +177,7 @@ export function FixedIncomeEditor({ renda, existentes, aoSalvar, aoExcluir, aoNa
           value={valor}
           onChange={setValor}
           onBlur={arrumaValor}
+          hint={dolar ? undefined : "É só uma referência: o que conta é o que cair na conta."}
           error={erros.amountCents}
         />
 
@@ -222,6 +229,19 @@ export function FixedIncomeEditor({ renda, existentes, aoSalvar, aoExcluir, aoNa
           </div>
           <p className="text-[13px] leading-normal text-ink-2">{ARRIVAL_HELP[forma]}</p>
         </fieldset>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] text-ink-2">Quanto vale no limite de gasto</span>
+          <Segmented
+            label="Quanto vale no limite de gasto"
+            options={OPCOES_DE_BASE}
+            value={base}
+            onChange={(escolhida) => setBase(escolhida as LimitBasis)}
+          />
+          <p className="text-[13px] leading-normal text-ink-2">
+            {LIMIT_BASIS_HELP[base]} 13º, PLR e outros extras ficam de fora.
+          </p>
+        </div>
 
         <TextField
           label="Texto que aparece no extrato"

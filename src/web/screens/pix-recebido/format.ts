@@ -1,4 +1,4 @@
-import type { IncomeOption } from "../../../shared/income";
+import { INCOME_SUBTYPE_LABELS, type IncomeOption } from "../../../shared/income";
 import { formatMoney } from "../../../shared/money";
 
 // Textos e rótulos do Pix recebido (TASK-0903). Puros, para os testes de unidade.
@@ -21,13 +21,6 @@ export function rotuloDoDocumento(documento: string | null | undefined): "CPF" |
   return documento.includes("/") ? "CNPJ" : "CPF";
 }
 
-const NOME_DO_SUBTIPO: Record<string, string> = {
-  venda: "Venda",
-  rendimento: "Rendimento",
-  cashback: "Cashback",
-  outro: "Outro",
-};
-
 // "Como conta": o estado da classificação atual, ou "Escolha uma opção" quando não há.
 export function textoDeEstado(classificacao: { option: IncomeOption; incomeSubtype: string | null } | null): {
   texto: string;
@@ -42,7 +35,7 @@ export function textoDeEstado(classificacao: { option: IncomeOption; incomeSubty
         texto:
           classificacao.incomeSubtype === null
             ? "Renda variável"
-            : `Renda variável · ${NOME_DO_SUBTIPO[classificacao.incomeSubtype] ?? "Outro"}`,
+            : `Renda variável · ${INCOME_SUBTYPE_LABELS[classificacao.incomeSubtype] ?? "Outro"}`,
         aviso: false,
       };
     case "reembolso":

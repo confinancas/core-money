@@ -448,6 +448,7 @@ describe("guarda do lar na escrita", () => {
       arrival: "manual",
       statementText: null,
       keptUsdIsInvestment: false,
+      limitBasis: "media3",
     } as const;
 
     expect(await atualizarRendaFixa(db, larB.householdId, id, valores)).toBe(false);
@@ -474,6 +475,7 @@ describe("lacunas da avaliação da TASK-0901", () => {
       arrival: "manual",
       statementText: null,
       keptUsdIsInvestment: false,
+      limitBasis: "media3",
     });
     expect(gravou).toBe(false);
     expect(await linhaDoBanco(id)).toEqual(antes);

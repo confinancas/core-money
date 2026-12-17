@@ -16,6 +16,7 @@ export function addTransactionReceiptStmts(
     transactionId: string;
     receivedOn: string;
     amountCents: number;
+    extraCents?: number;
     confirmedBy: string;
     categorizedBy: string;
     agora: string;
@@ -24,9 +25,9 @@ export function addTransactionReceiptStmts(
   const { fixedIncomeId, cycleKey, transactionId } = recebimento;
   const insert = db.$client
     .prepare(
-      `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on,
-         fx_rate, fx_date, confirmed_by)
-       SELECT ?, ?, ?, ?, ?, ?,
+      `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, extra_cents,
+         received_on, fx_rate, fx_date, confirmed_by)
+       SELECT ?, ?, ?, ?, ?, ?, ?,
          (SELECT r.fx_rate FROM fixed_income_receipts AS r WHERE r.fixed_income_id = ? AND r.cycle_key = ?
            AND r.fx_rate IS NOT NULL LIMIT 1),
          (SELECT r.fx_date FROM fixed_income_receipts AS r WHERE r.fixed_income_id = ? AND r.cycle_key = ?
@@ -41,6 +42,7 @@ export function addTransactionReceiptStmts(
       cycleKey,
       transactionId,
       recebimento.amountCents,
+      recebimento.extraCents ?? 0,
       recebimento.receivedOn,
       fixedIncomeId,
       cycleKey,

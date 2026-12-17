@@ -10,6 +10,8 @@ export type ClassificacaoDaTela = {
   option: IncomeOption;
   fixedIncomeId: string | null;
   incomeSubtype: string | null;
+  // Parte do valor que é 13º, PLR ou outro extra (só em parte do salário).
+  extraCents?: number;
 };
 
 export type RespostaDaClassificacao = {
@@ -44,6 +46,7 @@ export type EscolhaDaTela = {
   option: IncomeOption;
   fixedIncomeId?: string;
   incomeSubtype?: string;
+  extraCents?: number;
 };
 
 export function fetchIncomeClassification(transactionId: string): Promise<RespostaDaClassificacao> {

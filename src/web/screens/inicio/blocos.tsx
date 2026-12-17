@@ -208,7 +208,7 @@ export function NextCycleCard({ p }: { p: NonNullable<ModeloDoInicio["proximoCic
   );
 }
 
-// Bloco 8: falta depositar e renda do ciclo anterior.
+// Bloco 8: falta depositar e o salário que entrou na conta do limite.
 export function DepositIncomeTiles({ deposito, renda }: Pick<ModeloDoInicio, "deposito" | "renda">) {
   const estilo =
     deposito.tipo === "falta"

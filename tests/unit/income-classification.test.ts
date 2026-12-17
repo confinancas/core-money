@@ -55,8 +55,15 @@ describe("INCOME_OPTIONS", () => {
     expect(INCOME_OPTIONS.transferencia.exigeRenda || INCOME_OPTIONS.transferencia.exigeSubtipo).toBe(false);
   });
 
-  it("tem os quatro subtipos da renda variável", () => {
-    expect([...INCOME_SUBTYPES]).toEqual(["venda", "rendimento", "cashback", "outro"]);
+  it("tem os seis subtipos da renda variável, com 13º e PLR", () => {
+    expect([...INCOME_SUBTYPES]).toEqual([
+      "venda",
+      "rendimento",
+      "cashback",
+      "decimo_terceiro",
+      "plr",
+      "outro",
+    ]);
   });
 });
 
@@ -74,6 +81,14 @@ describe("applyClassificationDelta", () => {
     expect(depois.rendas[0]?.recebidoCents).toBe(150_000);
     expect(depois.rendas[0]?.recebimentos).toBe(1);
     expect(depois.variavelCents).toBe(1_656_870);
+  });
+
+  it("parte do salário com extra: o salário soma sem o 13º, e o 13º soma na variável (TASK-0219)", () => {
+    const dividido = { ...salario("renda-brl"), extraCents: 50_000 };
+    const depois = applyClassificationDelta(ciclo, null, dividido, 150_000);
+    expect(depois.rendas[0]?.recebidoCents).toBe(100_000);
+    expect(depois.variavelCents).toBe(1_706_870);
+    expect(applyClassificationDelta(depois, dividido, null, 150_000)).toEqual(ciclo);
   });
 
   it("nada -> reembolso e transferência não mudam a renda", () => {

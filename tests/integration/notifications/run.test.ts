@@ -7,7 +7,7 @@ import { getCycleSummary } from "../../../src/worker/cycle/summary";
 import { createDb } from "../../../src/worker/db/client";
 import { type Meter, newMeter } from "../../../src/worker/db/metered-d1";
 import { runNotificationGenerators } from "../../../src/worker/notifications/run";
-import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/regras";
+import { criarLar, criarOutroLar, inserirTransacao, type Lar, receberSalario } from "../helpers/regras";
 
 // Geradores de notificação (TASK-0702), D1 local, dados [TEST], relógio injetado. O ciclo de hoje é o 2026-10
 // (11/10 a 10/11); renda do ciclo anterior de 16.568,70, como no resumo da TASK-0804.
@@ -29,14 +29,7 @@ async function rodar(agora: Date, maxCalls = 15) {
 async function prepararLar(): Promise<Lar> {
   const lar = await criarLar();
   await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", "2026-11-30");
-  const renda = await inserirTransacao(lar, {
-    movement: "pix_recebido",
-    amountCents: 1656870,
-    descricao: "[TEST] Venda",
-    localDate: "2026-09-20",
-    incomeKind: "variavel",
-  });
-  await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(renda).run();
+  await receberSalario(lar, 1656870);
   await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_1);
   return lar;
 }

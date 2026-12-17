@@ -100,7 +100,7 @@ describe("buildHomeViewModel", () => {
     expect(m.metas.podeGastar).toBe("127,41");
     expect(m.fechamentos).toBeNull();
     expect(textoDeRestantes("2026-10-11", "2026-11-10")).toBe("30 dias restantes");
-    expect(m.limite.texto).toContain("65% da renda de setembro");
+    expect(m.limite.texto).toContain("65% do salário de vocês");
     expect(m.limite.texto).toContain("até 10/11");
   });
 
@@ -132,7 +132,9 @@ describe("buildHomeViewModel", () => {
     });
     expect(m.anel).toMatchObject({ limite: "Sem limite neste ciclo", preenchimento: 0, estourou: false });
     expect(m.metas).toMatchObject({ meta: "—", podeGastar: "—", diferenca: null });
-    expect(m.limite.texto).toBe("Ainda sem renda do ciclo anterior: o limite começa no próximo ciclo.");
+    expect(m.limite.texto).toBe(
+      "Ainda sem salário nos ciclos anteriores: o limite sai dele. Cadastre em Renda › Renda fixa.",
+    );
     expect(m.renda.valor).toBeNull();
   });
 

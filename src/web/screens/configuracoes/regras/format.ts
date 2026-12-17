@@ -1,3 +1,4 @@
+import { INCOME_SUBTYPE_LABELS } from "../../../../shared/income";
 import type { RegraDaLista } from "../../../../shared/rule-match";
 import { SPEND_TYPES } from "../../../../shared/spend-types";
 
@@ -25,16 +26,12 @@ export function rotuloDaRenda(kind: string | null, subtipo: string | null): stri
   if (kind === null) return null;
   if (kind === "parte_salario") return "Parte do salário";
   if (kind === "variavel") {
-    const subtipoTexto = subtipo === null ? "" : ` · ${capitaliza(subtipo)}`;
+    const subtipoTexto = subtipo === null ? "" : ` · ${INCOME_SUBTYPE_LABELS[subtipo] ?? "Outro"}`;
     return `Renda variável${subtipoTexto}`;
   }
   if (kind === "reembolso") return "Reembolso de terceiros";
   if (kind === "transferencia") return "Transferência entre vocês";
   return null;
-}
-
-function capitaliza(texto: string): string {
-  return texto.length === 0 ? texto : texto[0]?.toUpperCase() + texto.slice(1);
 }
 
 // Tudo o que a regra faz, na ordem da tela: a categoria (com a bolinha), o nome, o tipo de gasto e a renda.

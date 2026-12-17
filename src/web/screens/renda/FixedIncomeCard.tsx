@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Money } from "@/components/ui/money";
 import { addMonthsClamped } from "../../../shared/cycle";
+import { LIMIT_BASIS_SHORT } from "../../../shared/fixed-incomes";
 import type { RendaDoCiclo } from "../../../shared/income";
 import { undoManualReceipt } from "../../api/income";
 import { mensagemDoErro } from "../../lib/api";
@@ -22,6 +23,8 @@ import { ManualReceiptForm } from "./ManualReceiptForm";
 
 type Props = {
   renda: RendaDoCiclo;
+  // Ciclo que já fechou: lançar à mão só vale no ciclo de hoje.
+  cicloFechado: boolean;
   // Início do ciclo mostrado: o recebimento vale neste ciclo ou no anterior.
   inicioDoCiclo: string;
   hoje: string;
@@ -43,7 +46,15 @@ function Parte({
   const texto = (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[15px] font-semibold text-ink">{parte.title}</span>
-      <span className="text-[12px] text-ink-2">{parte.line}</span>
+      <span className="text-[12px] text-ink-2">
+        {parte.line}
+        {parte.extraCents > 0 && (
+          <>
+            {" "}
+            · <Money cents={parte.extraCents} /> é extra
+          </>
+        )}
+      </span>
     </span>
   );
   return (
@@ -73,7 +84,14 @@ function Parte({
 }
 
 // Um cartão por renda fixa: o que veio do servidor (previsto, trazido, cotação, partes) e os atalhos manuais.
-export function FixedIncomeCard({ renda, inicioDoCiclo, hoje, aoMudar, aoJaConfirmada }: Props) {
+export function FixedIncomeCard({
+  renda,
+  cicloFechado,
+  inicioDoCiclo,
+  hoje,
+  aoMudar,
+  aoJaConfirmada,
+}: Props) {
   const [formulario, setFormulario] = useState<"confirmar" | "tudo-em-dolar" | null>(null);
   const [desfazendo, setDesfazendo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -166,20 +184,44 @@ export function FixedIncomeCard({ renda, inicioDoCiclo, hoje, aoMudar, aoJaConfi
         </div>
       )}
 
+      {renda.limit && renda.limit.average12Cents > 0 && (
+        <dl className="flex flex-col gap-1.5 border-t border-divider py-3.5 text-[13px] text-ink-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt>No limite deste ciclo · {LIMIT_BASIS_SHORT[renda.limit.basis]}</dt>
+            <dd className="font-bold text-ink">
+              <Money cents={renda.limit.baseCents} />
+            </dd>
+          </div>
+          {renda.limit.basis !== "media12" && (
+            <div className="flex items-baseline justify-between gap-3">
+              <dt>Média de 12 meses, sem extras</dt>
+              <dd className="font-bold">
+                <Money cents={renda.limit.average12Cents} />
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {renda.limit?.aboveUsual && (
+        <p className="mb-2 rounded-field bg-warn-bg px-4 py-3 text-[13px] leading-normal text-warn">
+          Veio bem acima do normal. Se tem 13º ou PLR aqui, toque no depósito e diga quanto é extra.
+        </p>
+      )}
+
       {erro && (
         <p role="alert" className="pt-2 text-[13px] text-danger">
           {erro}
         </p>
       )}
 
-      {formulario === null && podeConfirmar(renda) && (
+      {formulario === null && !cicloFechado && podeConfirmar(renda) && (
         <div className="pt-2">
           <Button variant="secondary" full onClick={() => setFormulario("confirmar")}>
             Confirmar que caiu
           </Button>
         </div>
       )}
-      {formulario === null && podeFicarTudoEmDolar(renda) && (
+      {formulario === null && !cicloFechado && podeFicarTudoEmDolar(renda) && (
         <div className="flex flex-col gap-2 pt-2">
           <Button variant="secondary" full onClick={() => setFormulario("tudo-em-dolar")}>
             Ficou tudo em dólar

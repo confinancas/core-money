@@ -172,6 +172,7 @@ test.describe("Renda", () => {
         },
         {
           id: `e2e-renda-${p}-t-usd1`,
+          nome: "[TEST] HIGLOBE",
           valor: 400_000,
           dia: dia(1),
           kind: "parte_salario",
@@ -262,11 +263,11 @@ test.describe("Renda", () => {
       page.getByText(`Cotação de referência: 5,50 em ${formatDayMonth(dia(1))}, dia em que caiu`),
     ).toBeVisible();
     await expect(page.getByText("[TEST] HIGLOBE")).toBeVisible();
-    await expect(page.getByText(`${formatDayMonth(dia(1))} · entrou na conta`)).toBeVisible();
     await expect(page.getByText("Pix de terceiros")).toBeVisible();
     await expect(page.getByText(`${formatDayMonth(dia(4))} · pagou a fatura [TEST] Nubank`)).toBeVisible();
     // O valor de cada parte, à direita (o do servidor, sem soma na tela).
-    const parteDoExtrato = page.getByRole("listitem").filter({ hasText: "entrou na conta" });
+    const parteDoExtrato = page.getByRole("listitem").filter({ hasText: "[TEST] HIGLOBE" });
+    await expect(parteDoExtrato.getByText(`${formatDayMonth(dia(1))} · entrou na conta`)).toBeVisible();
     await expect(parteDoExtrato.getByRole("img", { name: "4.000,00", exact: true })).toBeVisible();
     const parteDaFatura = page.getByRole("listitem").filter({ hasText: "pagou a fatura" });
     await expect(parteDaFatura.getByRole("img", { name: "2.000,00", exact: true })).toBeVisible();

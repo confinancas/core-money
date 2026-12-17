@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  acimaDoNormal,
   formatFxDate,
   formatFxRate,
   fxReferenceDate,
+  mediaDosCiclos,
   type RendaNoCiclo,
   summarizeCycleIncome,
   usdInBrlCents,
@@ -172,5 +174,31 @@ describe("usdInBrlCents", () => {
   it("é nulo sem rendas em dólar e nulo se alguma ainda não tem cotação", () => {
     expect(usdInBrlCents([{ currency: "USD", amountCents: 200000, ultima: null }])).toBeNull();
     expect(usdInBrlCents([{ currency: "BRL", amountCents: 500000, ultima: null }])).toBeNull();
+  });
+});
+
+describe("base do limite (TASK-0219)", () => {
+  it("último mês, 3 e 12 meses pegam só os ciclos do fim", () => {
+    const porCiclo = [100, 200, 300, 400];
+    expect(mediaDosCiclos(porCiclo, 1)).toBe(400);
+    expect(mediaDosCiclos(porCiclo, 3)).toBe(300);
+    expect(mediaDosCiclos(porCiclo, 12)).toBe(250);
+  });
+
+  it("renda nova não divide pelos ciclos em que não existia; ciclo vazio depois do primeiro vale zero", () => {
+    expect(mediaDosCiclos([null, null, 600], 3)).toBe(600);
+    expect(mediaDosCiclos([null, 600, null], 3)).toBe(300);
+    expect(mediaDosCiclos([600, 600, null], 1)).toBe(0);
+  });
+
+  it("sem recebimento, ou sem ciclo anterior, a base é zero", () => {
+    expect(mediaDosCiclos([null, null], 3)).toBe(0);
+    expect(mediaDosCiclos([], 12)).toBe(0);
+  });
+
+  it("acima do normal: mais de 30% sobre a mediana, com pelo menos três ciclos", () => {
+    expect(acimaDoNormal(1301, [1000, null, 1000, 1000])).toBe(true);
+    expect(acimaDoNormal(1300, [1000, 1000, 1000])).toBe(false);
+    expect(acimaDoNormal(5000, [1000, 1000])).toBe(false);
   });
 });

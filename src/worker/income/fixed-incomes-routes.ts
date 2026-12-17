@@ -34,6 +34,7 @@ const CAMPOS_DO_CORPO = [
   "arrival",
   "statementText",
   "keptUsdIsInvestment",
+  "limitBasis",
 ];
 
 const dadosInvalidos = (c: Context<AppEnv>) => apiError(c, 400, "dados_invalidos", "Dados inválidos.");
@@ -64,6 +65,7 @@ const entradaDaLinha = (linha: LinhaDaRendaFixa): Record<string, unknown> => ({
   arrival: linha.arrival,
   statementText: linha.statement_text,
   keptUsdIsInvestment: linha.currency === "USD" ? linha.kept_usd_is_investment === 1 : true,
+  limitBasis: linha.limit_basis,
 });
 
 // A resposta de criar e de editar é a mesma forma que o GET mostra depois, com a cotação da renda.
@@ -80,6 +82,7 @@ const dtoDosValores = (
   arrival: valores.arrival,
   statementText: valores.statementText,
   keptUsdIsInvestment: valores.keptUsdIsInvestment,
+  limitBasis: valores.limitBasis,
   lastFx: ultima,
 });
 
@@ -136,7 +139,7 @@ export function fixedIncomesRoutes(
     const gravada = await atualizarRendaFixa(c.var.db, householdId, id, validacao.values);
     if (!gravada) return apiError(c, 404, "nao_encontrada");
 
-    // Texto do extrato ou forma mudou: as entradas do ciclo atual e do anterior são recasadas.
+    // Texto do extrato ou forma mudou: as entradas dos últimos 13 ciclos são recasadas.
     const mudouCasamento =
       validacao.values.statementText !== atual.statement_text || validacao.values.arrival !== atual.arrival;
     if (mudouCasamento) await rematchFixedIncome(c.var.db, householdId, id, agora());

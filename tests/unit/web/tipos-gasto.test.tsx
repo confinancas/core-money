@@ -56,10 +56,10 @@ describe("barra e total da distribuição", () => {
 });
 
 describe("textos da base e do limite", () => {
-  it("sem base, o texto da spec; com base, o mês e o valor", () => {
+  it("sem base, o texto da spec; com base, o valor", () => {
     expect(textoDaBase(null, formatar)).toBe(TEXTO_BASE_SEM_RENDA);
     expect(textoDaBase({ cycleKey: "2026-09", label: "setembro", prevIncomeCents: 1656870 }, formatar)).toBe(
-      "Base: renda de setembro, 16568,70. Investimentos é o que sobra: ajusta sozinho para fechar 100%.",
+      "Base: salário de vocês, 16568,70. Investimentos é o que sobra: ajusta sozinho para fechar 100%.",
     );
   });
 
@@ -86,7 +86,7 @@ describe("textos da base e do limite", () => {
       "Com os novos percentuais, o próximo ciclo terá 70% da renda.",
     );
     expect(textoDoLimite(limite, PADRAO).linha).toBe(
-      "65% da renda do ciclo anterior · Fixos + Conforto + Educação + Extras + Prazeres",
+      "65% do salário de vocês · Fixos + Conforto + Educação + Extras + Prazeres",
     );
   });
 });

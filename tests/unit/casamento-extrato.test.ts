@@ -10,6 +10,21 @@ describe("casaRendaPeloExtrato", () => {
     expect(casaRendaPeloExtrato("[TEST] salario empresa x", rendas)).toBe("clt");
   });
 
+  it("'salari' pega o salário e o adiantamento, e deixa férias e 13º para classificar (TASK-0219)", () => {
+    const rendas = [{ id: "clt", statementText: "salari" }];
+    for (const texto of [
+      "PAGTO SALARIO",
+      "PAGTO ADIANT SALARIAL",
+      "Pagto Salários",
+      "Adiantamento Salarial",
+    ]) {
+      expect(casaRendaPeloExtrato(`[TEST] ${texto}`, rendas), texto).toBe("clt");
+    }
+    for (const texto of ["PAGTO FERIAS", "Pagto Décimo Terceiro"]) {
+      expect(casaRendaPeloExtrato(`[TEST] ${texto}`, rendas), texto).toBeNull();
+    }
+  });
+
   it("cenário 13: entre SALARIO e SALARIO EMPRESA X, vence o mais longo", () => {
     const rendas = [
       { id: "curta", statementText: "SALARIO" },

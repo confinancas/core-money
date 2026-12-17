@@ -6,7 +6,7 @@ import type {
   FixedIncomesResponse,
   FixedIncomeValues,
 } from "../../shared/fixed-incomes";
-import { type UltimaCotacao, ultimaCotacao, usdInBrlCents } from "../../shared/income";
+import { type LimitBasis, type UltimaCotacao, ultimaCotacao, usdInBrlCents } from "../../shared/income";
 import type { Db } from "../db/client";
 
 // Cotação de cada renda: a do recebimento mais recente que tem cotação (TASK-0902). Uma leitura para o lar inteiro.
@@ -59,22 +59,23 @@ export type LinhaDaRendaFixa = {
   arrival: string;
   statement_text: string | null;
   kept_usd_is_investment: number;
+  limit_basis: string;
   brl_total_cents: number;
   usd_total_cents: number;
 };
 
-const SQL_ATIVAS = `SELECT id, name, currency, amount_cents, usual_day, arrival, statement_text, kept_usd_is_investment,
+const SQL_ATIVAS = `SELECT id, name, currency, amount_cents, usual_day, arrival, statement_text, kept_usd_is_investment, limit_basis,
     SUM(CASE WHEN currency = 'BRL' THEN amount_cents ELSE 0 END) OVER () AS brl_total_cents,
     SUM(CASE WHEN currency = 'USD' THEN amount_cents ELSE 0 END) OVER () AS usd_total_cents
   FROM fixed_incomes WHERE household_id = ? AND archived_at IS NULL
   ORDER BY name COLLATE NOCASE`;
 
 const SQL_INSERIR = `INSERT INTO fixed_incomes (id, household_id, name, currency, amount_cents, usual_day, arrival,
-    statement_text, kept_usd_is_investment, archived_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`;
+    statement_text, kept_usd_is_investment, limit_basis, archived_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`;
 
 const SQL_ATUALIZAR = `UPDATE fixed_incomes SET name = ?, currency = ?, amount_cents = ?, usual_day = ?, arrival = ?,
-    statement_text = ?, kept_usd_is_investment = ?
+    statement_text = ?, kept_usd_is_investment = ?, limit_basis = ?
   WHERE id = ? AND household_id = ? AND archived_at IS NULL`;
 
 const SQL_ARQUIVAR = `UPDATE fixed_incomes SET archived_at = ? WHERE id = ? AND household_id = ? AND archived_at IS NULL`;
@@ -97,6 +98,7 @@ export function paraDto(
     arrival: string;
     statement_text: string | null;
     kept_usd_is_investment: number;
+    limit_basis: string;
   },
   ultima: UltimaCotacao | null = null,
 ): FixedIncomeDto {
@@ -109,6 +111,7 @@ export function paraDto(
     arrival: linha.arrival as Arrival,
     statementText: linha.statement_text,
     keptUsdIsInvestment: linha.kept_usd_is_investment === 1,
+    limitBasis: linha.limit_basis as LimitBasis,
     lastFx: ultima,
   };
 }
@@ -154,6 +157,7 @@ export async function criarRendaFixa(
       valores.arrival,
       valores.statementText,
       valores.keptUsdIsInvestment ? 1 : 0,
+      valores.limitBasis,
     )
     .run();
 }
@@ -175,6 +179,7 @@ export async function atualizarRendaFixa(
       valores.arrival,
       valores.statementText,
       valores.keptUsdIsInvestment ? 1 : 0,
+      valores.limitBasis,
       id,
       householdId,
     )

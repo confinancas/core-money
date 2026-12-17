@@ -95,7 +95,7 @@ export function SectionCiclo() {
           titulo="Limite de gasto do ciclo"
           subtitulo={
             limite?.currentLimit && limite.base
-              ? `Automática · ${limite.currentLimit.pct}% da renda de ${limite.base.label}`
+              ? `Automática · ${limite.currentLimit.pct}% do salário de vocês`
               : "Automática · entra no começo do ciclo"
           }
           valor={

@@ -38,6 +38,7 @@ const corpoDaPrevia = z.strictObject({
   option: z.enum(OPCOES),
   fixedIncomeId: z.string().min(1).optional(),
   incomeSubtype: z.enum(INCOME_SUBTYPES).optional(),
+  extraCents: z.int().min(0).optional(),
 });
 const corpoDaGravacao = corpoDaPrevia.extend({ remember: z.boolean() });
 
@@ -67,11 +68,15 @@ async function lerCorpo<T>(
 function validaEscolha(
   corpo: z.infer<typeof corpoDaPrevia>,
   contexto: Contexto,
+  valorCents: number,
 ): { ok: true; classificacao: ClassificacaoDeEntrada } | { ok: false; fields: Record<string, string> } {
   const config = INCOME_OPTIONS[corpo.option];
   if (config.exigeRenda) {
     const renda = contexto.rendas.find((r) => r.id === corpo.fixedIncomeId);
     if (!renda) return { ok: false, fields: { fixedIncomeId: "Escolha a renda fixa." } };
+    if ((corpo.extraCents ?? 0) >= valorCents) {
+      return { ok: false, fields: { extraCents: "O extra precisa ser menor que o valor que entrou." } };
+    }
   }
   if (config.exigeSubtipo && !corpo.incomeSubtype) {
     return { ok: false, fields: { incomeSubtype: "Escolha o tipo de entrada." } };
@@ -82,6 +87,7 @@ function validaEscolha(
       option: corpo.option,
       fixedIncomeId: config.exigeRenda ? (corpo.fixedIncomeId ?? null) : null,
       incomeSubtype: config.exigeSubtipo ? (corpo.incomeSubtype ?? null) : null,
+      ...(config.exigeRenda ? { extraCents: corpo.extraCents ?? 0 } : {}),
     },
   };
 }
@@ -144,7 +150,7 @@ export function classificacaoDeEntradaRoutes(
     const linha = contexto.linha;
     if (linha === null) return apiError(c, 404, "nao_encontrada", "Este Pix não foi encontrado.");
     if (!ehEntrada(linha)) return apiError(c, 422, "nao_e_entrada");
-    const escolha = validaEscolha(corpo, contexto);
+    const escolha = validaEscolha(corpo, contexto, linha.amount_cents);
     if (!escolha.ok) return apiError(c, 422, "validacao", undefined, { fields: escolha.fields });
     const previa = await previewIncomeClassification(c.var.db, householdId, linha, escolha.classificacao);
     return c.json(previa, 200);
@@ -163,7 +169,7 @@ export function classificacaoDeEntradaRoutes(
     if (linha === null) return apiError(c, 404, "nao_encontrada", "Este Pix não foi encontrado.");
     if (!ehEntrada(linha)) return apiError(c, 422, "nao_e_entrada");
 
-    const escolha = validaEscolha(corpo, contexto);
+    const escolha = validaEscolha(corpo, contexto, linha.amount_cents);
     if (!escolha.ok) return apiError(c, 422, "validacao", undefined, { fields: escolha.fields });
     if (corpo.remember && chaveVazia(linha.contraparte_chave)) {
       return apiError(c, 422, "validacao", undefined, {

@@ -5,10 +5,10 @@ import { ensureCycleSnapshot } from "../../../src/worker/cycle/snapshot";
 import { createDb, type Db } from "../../../src/worker/db/client";
 import { type Meter, newMeter } from "../../../src/worker/db/metered-d1";
 import { computeCycleIncome } from "../../../src/worker/income/cycle-income";
-import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/regras";
+import { criarLar, criarOutroLar, inserirTransacao, type Lar, receberSalario } from "../helpers/regras";
 
 // Fotografia do ciclo (TASK-0803), D1 local, tudo [TEST], relógio injetado. O ciclo de hoje é o 2026-10 (11/10 a
-// 10/11, 31 dias) e o anterior é o 2026-09. O lar nasce com 35/10/5/5/10/10, então o limite é 65% da renda anterior.
+// 10/11, 31 dias) e o anterior é o 2026-09. O lar nasce com 35/10/5/5/10/10, então o limite é 65% do salário anterior.
 
 const DIA_1_MADRUGADA = new Date("2026-10-11T06:00:00.000Z"); // 03:00 em São Paulo
 const DIA_1_MEIO_DIA = new Date("2026-10-11T15:00:00.000Z"); // 12:00 em São Paulo
@@ -28,20 +28,11 @@ async function lerCiclo(lar: { householdId: string }, chave = "2026-10") {
     .first<Record<string, number | string | null>>();
 }
 
-// Calendário até o ciclo de hoje e uma renda variável no ciclo anterior.
+// Calendário até o ciclo de hoje e um salário recebido no ciclo anterior.
 async function prepararLar(rendaAnteriorCents: number | null): Promise<Lar> {
   const lar = await criarLar();
   await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", "2026-10-31");
-  if (rendaAnteriorCents !== null) {
-    const id = await inserirTransacao(lar, {
-      movement: "pix_recebido",
-      amountCents: rendaAnteriorCents,
-      descricao: "[TEST] Venda",
-      localDate: "2026-09-20",
-      incomeKind: "variavel",
-    });
-    await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(id).run();
-  }
+  if (rendaAnteriorCents !== null) await receberSalario(lar, rendaAnteriorCents);
   return lar;
 }
 
@@ -220,17 +211,10 @@ describe("fotografia do ciclo", () => {
     expect(await lerCiclo(lar)).toMatchObject({ pct_fixed: 35, pct_goals: 10, spend_limit_cents: 650000 });
   });
 
-  it("cenário 9: renda tardia do ciclo anterior refaz limite e meta e a data do cálculo", async () => {
+  it("cenário 9: salário tardio do ciclo anterior refaz limite e meta e a data do cálculo", async () => {
     const lar = await prepararLar(1000000);
     await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_2);
-    const id = await inserirTransacao(lar, {
-      movement: "pix_recebido",
-      amountCents: 150000,
-      descricao: "[TEST] Pix tardio",
-      localDate: "2026-10-05",
-      incomeKind: "variavel",
-    });
-    await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(id).run();
+    await receberSalario(lar, 150000);
     await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_13);
     expect(await lerCiclo(lar)).toMatchObject({
       prev_income_cents: 1150000,
@@ -368,17 +352,6 @@ describe("renda do ciclo anterior congelada na fotografia (avaliação da TASK-0
 });
 
 // Sondas da avaliação da Fable (TASK-0803, rodada 2): as guardas, o lar nas escritas e o "banco ativo".
-async function rendaVariavelNoAnterior(lar: Lar, cents: number): Promise<void> {
-  const id = await inserirTransacao(lar, {
-    movement: "pix_recebido",
-    amountCents: cents,
-    descricao: "[TEST] Venda",
-    localDate: "2026-09-20",
-    incomeKind: "variavel",
-  });
-  await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(id).run();
-}
-
 describe("as guardas IS NULL, com a outra chamada gravando entre a leitura e a escrita", () => {
   it("quem chega depois não regrava a fotografia nem o previsto congelado", async () => {
     const lar = await prepararLar(null);
@@ -448,7 +421,7 @@ describe("as escritas ficam no lar", () => {
 
     await ensureCycleSnapshot(comMedidor(), y.householdId, DIA_2);
     const antes = await lerCiclo(y);
-    await rendaVariavelNoAnterior(x, 150000);
+    await receberSalario(x, 150000);
     await ensureCycleSnapshot(comMedidor(), x.householdId, DIA_13);
     expect((await lerCiclo(x))?.prev_income_cents).toBe(1150000);
     expect(await lerCiclo(y)).toEqual(antes);
@@ -463,5 +436,63 @@ describe("banco desconectado não segura a fotografia", () => {
       .run();
     const r = await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_1_MADRUGADA);
     expect(r.provisional).toBe(false);
+  });
+});
+
+describe("base do limite: só os salários, pela conta que cada um escolheu (TASK-0219)", () => {
+  const baseDe = async (lar: Lar) =>
+    (await ensureCycleSnapshot(comMedidor(), lar.householdId, DIA_2)).snapshot.prevIncomeCents;
+
+  // Três ciclos anteriores: 3.000,00, 6.000,00 e 6.600,00.
+  async function tresMeses(base: string): Promise<Lar> {
+    const lar = await criarLar();
+    await ensureCalendar(comMedidor(), lar.householdId, "2026-07-15", "2026-10-31");
+    const rendaId = await receberSalario(lar, 300000, { ciclo: "2026-07", base });
+    await receberSalario(lar, 600000, { ciclo: "2026-08", rendaId });
+    await receberSalario(lar, 660000, { ciclo: "2026-09", rendaId });
+    return lar;
+  }
+
+  it("último mês vale só o ciclo anterior", async () => {
+    expect(await baseDe(await tresMeses("ultimo"))).toBe(660000);
+  });
+
+  it("média de 3 meses soma os três e divide por três", async () => {
+    expect(await baseDe(await tresMeses("media3"))).toBe(520000);
+  });
+
+  it("média de 12 meses começa no primeiro recebimento: quatro ciclos, e não doze", async () => {
+    const lar = await criarLar();
+    await ensureCalendar(comMedidor(), lar.householdId, "2025-12-15", "2026-10-31");
+    const rendaId = await receberSalario(lar, 100000, { ciclo: "2026-06", base: "media12" });
+    await receberSalario(lar, 300000, { ciclo: "2026-07", rendaId });
+    await receberSalario(lar, 600000, { ciclo: "2026-08", rendaId });
+    await receberSalario(lar, 660000, { ciclo: "2026-09", rendaId });
+    expect(await baseDe(lar)).toBe(415000);
+  });
+
+  it("o extra do salário e a renda variável ficam fora do limite e dentro da renda do ciclo", async () => {
+    const lar = await prepararLar(null);
+    await receberSalario(lar, 600000, { extra: 150000 });
+    const venda = await inserirTransacao(lar, {
+      movement: "pix_recebido",
+      amountCents: 90000,
+      descricao: "[TEST] Venda",
+      localDate: "2026-09-20",
+      incomeKind: "variavel",
+    });
+    await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(venda).run();
+    expect(await baseDe(lar)).toBe(450000);
+    expect(await computeCycleIncome(comMedidor(), lar.householdId, "2026-09")).toMatchObject({
+      brazilSalariesCents: 450000,
+      variableCents: 240000,
+      totalCents: 690000,
+    });
+  });
+
+  it("salário excluído não segue na média: vale só o que caiu no ciclo anterior", async () => {
+    const lar = await tresMeses("media3");
+    await env.DB.prepare("UPDATE fixed_incomes SET archived_at = '2026-10-11T12:00:00.000Z'").run();
+    expect(await baseDe(lar)).toBe(660000);
   });
 });

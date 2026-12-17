@@ -1,7 +1,7 @@
 import { INCOME_CANDIDATE_MOVEMENTS } from "../../shared/categorization";
 import type { ClassificacaoDeEntrada } from "../../shared/income";
 import { INCOME_OPTIONS } from "../../shared/income";
-import { COUNTERPARTY_KEY_SQL, chaveVazia } from "../../shared/rule-match";
+import { chaveVazia, SENDER_KEY_SQL } from "../../shared/rule-match";
 import type { Db } from "../db/client";
 import {
   classifyIncomeStmts,
@@ -70,13 +70,13 @@ export function leituraDasEntradasStmts(
       .prepare(
         `SELECT t.id AS id, t.movement AS movement, t.amount_cents AS amount_cents, t.occurred_at AS occurred_at,
           t.local_date AS local_date, t.cycle_key AS cycle_key, t.income_kind AS income_kind,
-          t.income_subtype AS income_subtype, t.fixed_income_id AS fixed_income_id, t.hidden AS hidden,
+          t.income_subtype AS income_subtype, t.fixed_income_id AS fixed_income_id, 0 AS extra_cents, t.hidden AS hidden,
           t.hidden_reason AS hidden_reason, t.removed_at AS removed_at, t.categorized_by AS categorized_by, t.categorized_at AS categorized_at, t.is_backfill AS is_backfill,
           t.original_description AS original_description, t.counterparty_name AS counterparty_name,
           t.counterparty_doc_masked AS counterparty_doc_masked, t.counterparty_bank AS counterparty_bank,
           t.pix_key_masked AS pix_key_masked, t.ai_income_kind AS ai_income_kind, t.ai_income_subtype AS ai_income_subtype,
           t.ai_fixed_income_id AS ai_fixed_income_id, t.ai_confidence AS ai_confidence, t.ai_reason AS ai_reason,
-          ${COUNTERPARTY_KEY_SQL} AS contraparte_chave, NULL AS institution_name, NULL AS connection_label,
+          ${SENDER_KEY_SQL} AS contraparte_chave, NULL AS institution_name, NULL AS connection_label,
           NULL AS starts_on, NULL AS ends_on
         FROM json_each(?) AS j CROSS JOIN transactions AS t ON t.id = j.value
         WHERE t.household_id = ?`,
@@ -168,12 +168,12 @@ export function desfazerEntradaStmts(
   const { transactionId, memberId, agora } = entrada;
   const regra = `(SELECT r.id FROM rules AS r WHERE r.household_id = ? AND r.scope = 'remetente'
     AND r.created_from = 'confirmacao' AND r.created_by = ? AND r.disabled_at IS NULL
-    AND r.match_value = (SELECT ${COUNTERPARTY_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?))`;
+    AND r.match_value = (SELECT ${SENDER_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?))`;
   // Regra ativa do remetente, de qualquer origem: os iguais da confirmação estão ligados a ela, tenha ela sido criada
   // agora ou antes ("lembrar", manual).
   const regraAtiva = `(SELECT r.id FROM rules AS r WHERE r.household_id = ? AND r.scope = 'remetente'
     AND r.disabled_at IS NULL
-    AND r.match_value = (SELECT ${COUNTERPARTY_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?))`;
+    AND r.match_value = (SELECT ${SENDER_KEY_SQL} FROM transactions AS t WHERE t.id = ? AND t.household_id = ?))`;
   const aindaDaPessoa = `EXISTS (SELECT 1 FROM transactions AS a WHERE a.id = ? AND a.household_id = ? AND a.categorized_by = ?)`;
   const limpa = `income_kind = NULL, income_subtype = NULL, fixed_income_id = NULL, categorized_at = NULL,
     categorized_by = NULL, rule_id = NULL,

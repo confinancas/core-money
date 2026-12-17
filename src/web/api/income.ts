@@ -2,13 +2,17 @@ import type { RendaDoCicloResposta } from "../../shared/income";
 import type { EntradasDoCiclo } from "../../shared/income-entries";
 import { apiEnviar, apiFetch } from "../lib/api";
 
-// Renda do ciclo (TASK-0904): as duas leituras da tela Renda e os recebimentos lançados à mão (TASK-0902).
+// Renda do ciclo (TASK-0904): as duas leituras da tela Renda e os recebimentos lançados à mão (TASK-0902). Sem ciclo, é
+// o de hoje.
 
-export const fetchCycleIncome = (): Promise<RendaDoCicloResposta> =>
-  apiFetch<RendaDoCicloResposta>("/api/cycle/income");
+const doCiclo = (ciclo: string | null): string =>
+  ciclo === null ? "" : `?cycleKey=${encodeURIComponent(ciclo)}`;
 
-export const fetchCycleIncomeEntries = (): Promise<EntradasDoCiclo> =>
-  apiFetch<EntradasDoCiclo>("/api/cycle/income/entries");
+export const fetchCycleIncome = (ciclo: string | null): Promise<RendaDoCicloResposta> =>
+  apiFetch<RendaDoCicloResposta>(`/api/cycle/income${doCiclo(ciclo)}`);
+
+export const fetchCycleIncomeEntries = (ciclo: string | null): Promise<EntradasDoCiclo> =>
+  apiFetch<EntradasDoCiclo>(`/api/cycle/income/entries${doCiclo(ciclo)}`);
 
 export function confirmManualReceipt(
   fixedIncomeId: string,

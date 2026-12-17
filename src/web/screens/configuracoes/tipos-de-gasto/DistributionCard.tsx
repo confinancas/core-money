@@ -51,7 +51,7 @@ export function DistributionCard({
           TEXTO_BASE_SEM_RENDA
         ) : (
           <>
-            {TEXTO_BASE_ANTES(base.label)}
+            {TEXTO_BASE_ANTES}
             <Money cents={base.prevIncomeCents} sensitive={false} />
             {TEXTO_BASE_DEPOIS}
           </>

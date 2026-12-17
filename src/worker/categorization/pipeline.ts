@@ -1,5 +1,5 @@
 import { INCOME_CANDIDATE_MOVEMENTS, needsCategory, needsIncome } from "../../shared/categorization";
-import { COUNTERPARTY_KEY_SQL, chaveVazia, type RuleScope } from "../../shared/rule-match";
+import { chaveVazia, type RuleScope, SENDER_KEY_SQL } from "../../shared/rule-match";
 import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import type { Db } from "../db/client";
 import { linkKnownPayments } from "../fixed-bills/matcher";
@@ -58,6 +58,8 @@ type CasamentoDeRegra = {
   renda_ativa: string | null;
 };
 
+const ENTRADAS = INCOME_CANDIDATE_MOVEMENTS.map((movimento) => `'${movimento}'`).join(", ");
+
 // Escopo estabelecimento (compras e saídas de cartão e conta) e destinatário (Pix e TED enviados). Cada transação casa
 // no máximo com uma regra: o escopo vem do movimento. Só regra ativa, só transação ainda sem categoria.
 // A lista de ids entra por json_each como laço de fora (CROSS JOIN): cada transação é buscada pela chave primária e
@@ -82,10 +84,10 @@ const SQL_CASAMENTOS = `SELECT t.id AS transaction_id, t.card_id AS card_id, r.i
   FROM json_each(?) AS j
   CROSS JOIN transactions AS t ON t.id = j.value AND t.household_id = ? AND t.category_id IS NULL
     AND (t.movement IN ('pix_enviado', 'ted_enviada')
-      OR (t.movement IN ('pix_recebido', 'ted_recebida') AND t.amount_cents > 0 AND t.income_kind IS NULL AND t.removed_at IS NULL))
+      OR (t.movement IN (${ENTRADAS}) AND t.amount_cents > 0 AND t.income_kind IS NULL AND t.removed_at IS NULL))
   JOIN rules AS r ON r.household_id = t.household_id AND r.disabled_at IS NULL
-    AND r.scope = (CASE WHEN t.movement IN ('pix_recebido', 'ted_recebida') THEN 'remetente' ELSE 'destinatario' END)
-    AND r.match_value = ${COUNTERPARTY_KEY_SQL}
+    AND r.scope = (CASE WHEN t.movement IN ('pix_enviado', 'ted_enviada') THEN 'destinatario' ELSE 'remetente' END)
+    AND r.match_value = ${SENDER_KEY_SQL}
   LEFT JOIN categories AS c ON c.id = r.set_category_id AND c.household_id = t.household_id AND c.archived_at IS NULL
   LEFT JOIN fixed_incomes AS f ON f.id = r.set_fixed_income_id AND f.household_id = t.household_id AND f.archived_at IS NULL
 `;

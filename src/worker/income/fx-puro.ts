@@ -7,7 +7,9 @@ export const PTAX =
 export const LIMITE_DE_BUSCAS = 2;
 export const TIMEOUT_MS = 10_000;
 export const JANELA_DE_DIAS = 7;
-export const HORIZONTE_DE_DIAS = 100;
+// O ciclo de hoje e os 12 que a média do limite olha (TASK-0219), com folga para um ciclo de transição mais longo. O
+// recasamento pelo extrato usa a mesma janela: todo recebimento em dólar que ele cria ganha a cotação.
+export const HORIZONTE_DE_DIAS = 430;
 
 // AAAA-MM-DD vira MM-DD-AAAA, entre aspas simples, como a API pede.
 function paraPtax(data: string): string {

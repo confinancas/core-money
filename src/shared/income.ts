@@ -2,6 +2,8 @@
 // Dinheiro em centavos inteiros; reais são sempre reais (o que entrou na conta), dólar é o que está na renda, na moeda
 // dela. A cotação é um inteiro × 10.000 (5,4212 vira 54212). Nada passa por parseFloat.
 
+import { divRound } from "./cycle-math";
+
 export const FX_ESCALA = 10_000;
 
 // Cotação de uma renda no ciclo: a taxa usada e o dia de referência dela (AAAA-MM-DD).
@@ -42,7 +44,31 @@ export function fxReferenceDate(
   return datas[0] ?? null;
 }
 
-// Uma renda no ciclo, já somada no SQL: recebidoCents são os reais que entraram; fxRate é a cotação do ciclo (dos
+// Base do limite (TASK-0219): só as rendas fixas, sem os extras, cada uma pela conta que o casal escolheu para ela.
+export const LIMIT_BASES = ["ultimo", "media3", "media12"] as const;
+export type LimitBasis = (typeof LIMIT_BASES)[number];
+export const CICLOS_DA_BASE: Record<LimitBasis, number> = { ultimo: 1, media3: 3, media12: 12 };
+
+// Média dos últimos ciclos, do mais antigo ao mais novo; nulo é ciclo sem recebimento. Conta desde o primeiro
+// recebimento (renda nova não divide por ciclos em que não existia); depois dele, ciclo vazio vale zero.
+export function mediaDosCiclos(porCiclo: readonly (number | null)[], ciclos: number): number {
+  const primeiro = porCiclo.findIndex((cents) => cents !== null);
+  if (primeiro < 0) return 0;
+  const janela = porCiclo.slice(primeiro).slice(-ciclos);
+  return divRound(
+    janela.reduce<number>((soma, cents) => soma + (cents ?? 0), 0),
+    janela.length,
+  );
+}
+
+// Veio bem acima do normal: mais de 30% sobre a mediana dos ciclos anteriores que receberam (pelo menos três).
+export function acimaDoNormal(cents: number, porCiclo: readonly (number | null)[]): boolean {
+  const recebidos = porCiclo.filter((valor): valor is number => valor !== null).sort((a, b) => a - b);
+  const mediana = recebidos[Math.floor((recebidos.length - 1) / 2)] ?? 0;
+  return recebidos.length >= 3 && cents * 10 > mediana * 13;
+}
+
+// Uma renda no ciclo, já somada no SQL: recebidoCents são os reais que entraram, sem a parte extra; fxRate é a cotação do ciclo (dos
 // recebimentos), nula enquanto a busca não trouxe.
 export type RendaNoCiclo = {
   id: string;
@@ -157,13 +183,31 @@ export const INCOME_OPTIONS = {
 } as const;
 export type IncomeOption = keyof typeof INCOME_OPTIONS;
 
-export const INCOME_SUBTYPES = ["venda", "rendimento", "cashback", "outro"] as const;
+export const INCOME_SUBTYPES = [
+  "venda",
+  "rendimento",
+  "cashback",
+  "decimo_terceiro",
+  "plr",
+  "outro",
+] as const;
 
-// Classificação de uma entrada, como a tela a mostra. fixedIncomeId só em salario; incomeSubtype só em variavel.
+export const INCOME_SUBTYPE_LABELS: Record<string, string> = {
+  venda: "Venda",
+  rendimento: "Rendimento",
+  cashback: "Cashback",
+  decimo_terceiro: "13º",
+  plr: "PLR",
+  outro: "Outro",
+};
+
+// Classificação de uma entrada, como a tela a mostra. fixedIncomeId e extraCents só em salario; incomeSubtype só em
+// variavel. extraCents é a parte do valor que é 13º, PLR ou outro extra.
 export type ClassificacaoDeEntrada = {
   option: IncomeOption;
   fixedIncomeId: string | null;
   incomeSubtype: string | null;
+  extraCents?: number;
 };
 
 // Entrada da renda do ciclo, já somada no SQL: as rendas (com o recebido) e a variável do ciclo.
@@ -174,7 +218,8 @@ export type EntradaDoCiclo = {
 
 // Prévia de uma troca de classificação (TASK-0903): tira a contribuição atual da entrada e põe a nova. Pura: quem chama
 // soma o resultado com summarizeCycleIncome, a mesma função da renda do ciclo. Parte do salário soma no recebido da
-// renda (e conta um recebimento); variável soma na variável; reembolso e transferência não contam.
+// renda (e conta um recebimento), e o extra dela, na variável; variável soma na variável; reembolso e transferência não
+// contam.
 export function applyClassificationDelta(
   entrada: EntradaDoCiclo,
   atual: ClassificacaoDeEntrada | null,
@@ -188,11 +233,13 @@ export function applyClassificationDelta(
     if (classificacao === null) return;
     if (classificacao.option === "salario" && classificacao.fixedIncomeId !== null) {
       const alvo = classificacao.fixedIncomeId;
+      const extra = classificacao.extraCents ?? 0;
+      variavelCents += sinal * extra;
       rendas = rendas.map((renda) =>
         renda.id === alvo
           ? {
               ...renda,
-              recebidoCents: renda.recebidoCents + sinal * amountCents,
+              recebidoCents: renda.recebidoCents + sinal * (amountCents - extra),
               recebimentos: renda.recebimentos + sinal,
             }
           : renda,
@@ -211,14 +258,25 @@ export function applyClassificationDelta(
 export type ReciboDaRenda = {
   id: string;
   receivedOn: string;
+  // O valor inteiro que entrou; extraCents é a parte dele que é 13º, PLR ou outro extra.
   amountCents: number;
+  extraCents: number;
   confirmedBy: "extrato" | "regra" | "pessoa";
   manual: boolean;
   transactionId: string | null;
   movement: string | null;
   customName: string | null;
   counterpartyName: string | null;
+  originalDescription: string | null;
   cardInstitution: string | null;
+};
+
+// O que a renda vale no limite do ciclo mostrado, pelos ciclos anteriores (TASK-0219).
+export type LimiteDaRenda = {
+  basis: LimitBasis;
+  baseCents: number;
+  average12Cents: number;
+  aboveUsual: boolean;
 };
 
 export type RendaDoCiclo = {
@@ -237,6 +295,8 @@ export type RendaDoCiclo = {
   fx: { rateE4: number; rate: string; date: string } | null;
   fxPending: boolean;
   receipts: ReciboDaRenda[];
+  // Só em GET /api/cycle/income.
+  limit?: LimiteDaRenda;
 };
 
 export type RendaDoCicloResposta = {
@@ -248,4 +308,7 @@ export type RendaDoCicloResposta = {
   variableCents: number;
   keptUsdInvestedCents: number;
   fixedIncomes: RendaDoCiclo[];
+  // Só em GET /api/cycle/income: os ciclos vizinhos (o seguinte, até o de hoje).
+  prevCycleKey?: string | null;
+  nextCycleKey?: string | null;
 };

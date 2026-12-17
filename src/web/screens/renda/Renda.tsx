@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
 import { GreenTop } from "@/components/ui/green-top";
 import { EyeToggle } from "@/components/ui/hide-values";
 import { SkeletonCard } from "@/components/ui/skeleton";
+import { TopIconButton } from "@/components/ui/top-icon-button";
 import type { RendaDoCicloResposta } from "../../../shared/income";
 import type { EntradasDoCiclo } from "../../../shared/income-entries";
 import { todayInSaoPaulo } from "../../../shared/sao-paulo-date";
 import { fetchCycleIncome, fetchCycleIncomeEntries } from "../../api/income";
+import { IconeSetaDireita } from "../../components/icons";
 import { FixedIncomeCard } from "./FixedIncomeCard";
 import { rotuloDoCiclo } from "./format";
 import { IncomeTotalCard } from "./IncomeTotalCard";
@@ -20,9 +22,16 @@ const MENSAGEM_JA_CONFIRMADA = "Outra pessoa já confirmou este ciclo.";
 
 type Dados = { renda: RendaDoCicloResposta; entradas: EntradasDoCiclo };
 
-// Tela Renda (TASK-0904): o ciclo atual. Todos os números vêm do servidor, de duas leituras feitas em paralelo.
-// Celular: uma coluna. Tablet: duas (a variável à direita). Desktop: três (Para classificar | rendas fixas | variável).
+// O ciclo vem de ?ciclo=AAAA-MM (sem ele, o de hoje). A chave remonta a tela na troca: nada de um ciclo sobra no outro.
 export function Renda() {
+  const [params] = useSearchParams();
+  const ciclo = params.get("ciclo");
+  return <RendaDoCicloTela key={ciclo} ciclo={ciclo} />;
+}
+
+// Tela Renda (TASK-0904), com as setas entre ciclos (TASK-0219). Todos os números vêm do servidor, de duas leituras feitas em paralelo.
+// Celular: uma coluna. Tablet: duas (a variável à direita). Desktop: três (Para classificar | rendas fixas | variável).
+function RendaDoCicloTela({ ciclo }: { ciclo: string | null }) {
   const navigate = useNavigate();
   const [dados, setDados] = useState<Dados | null>(null);
   const [falhou, setFalhou] = useState(false);
@@ -31,12 +40,12 @@ export function Renda() {
   const carregar = useCallback(async () => {
     setFalhou(false);
     try {
-      const [renda, entradas] = await Promise.all([fetchCycleIncome(), fetchCycleIncomeEntries()]);
+      const [renda, entradas] = await Promise.all([fetchCycleIncome(ciclo), fetchCycleIncomeEntries(ciclo)]);
       setDados({ renda, entradas });
     } catch {
       setFalhou(true);
     }
-  }, []);
+  }, [ciclo]);
 
   useEffect(() => {
     void carregar();
@@ -66,7 +75,6 @@ export function Renda() {
     <section className="flex min-h-dvh flex-col bg-bg">
       <GreenTop
         variant="tab"
-        eyebrow={renda ? rotuloDoCiclo(renda.cycleKey, renda.startsOn, renda.endsOn) : undefined}
         title="Renda"
         actions={
           <>
@@ -80,7 +88,32 @@ export function Renda() {
           </>
         }
       >
-        {renda && <IncomeTotalCard {...renda} />}
+        {renda && (
+          <>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <TopIconButton
+                label="Ciclo anterior"
+                icon={
+                  <span className="inline-flex rotate-180">
+                    <IconeSetaDireita />
+                  </span>
+                }
+                disabled={!renda.prevCycleKey}
+                onClick={() => renda.prevCycleKey && navigate(`/renda?ciclo=${renda.prevCycleKey}`)}
+              />
+              <span className="text-balance text-center text-[12px] font-extrabold uppercase tracking-[1.2px] text-white/82">
+                {rotuloDoCiclo(renda.cycleKey, renda.startsOn, renda.endsOn)}
+              </span>
+              <TopIconButton
+                label="Próximo ciclo"
+                icon={<IconeSetaDireita />}
+                disabled={!renda.nextCycleKey}
+                onClick={() => renda.nextCycleKey && navigate(`/renda?ciclo=${renda.nextCycleKey}`)}
+              />
+            </div>
+            <IncomeTotalCard {...renda} />
+          </>
+        )}
       </GreenTop>
 
       {dados === null || renda === undefined || entradas === undefined ? (
@@ -119,6 +152,7 @@ export function Renda() {
                     <FixedIncomeCard
                       key={fixa.id}
                       renda={fixa}
+                      cicloFechado={Boolean(renda.nextCycleKey)}
                       inicioDoCiclo={renda.startsOn}
                       hoje={hoje}
                       aoMudar={aoMudar}

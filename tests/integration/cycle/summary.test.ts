@@ -18,6 +18,7 @@ import {
   criarOutroLar,
   inserirTransacao,
   type Lar,
+  receberSalario,
   type TransacaoSemente,
 } from "../helpers/regras";
 
@@ -38,16 +39,7 @@ beforeEach(async () => {
 async function prepararLar(rendaAnteriorCents: number | null): Promise<Lar> {
   const lar = await criarLar();
   await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", "2026-10-31");
-  if (rendaAnteriorCents !== null) {
-    await gastar(lar, {
-      movement: "pix_recebido",
-      amountCents: rendaAnteriorCents,
-      descricao: "[TEST] Venda",
-      localDate: "2026-09-20",
-      incomeKind: "variavel",
-      ciclo: "2026-09",
-    });
-  }
+  if (rendaAnteriorCents !== null) await receberSalario(lar, rendaAnteriorCents);
   return lar;
 }
 

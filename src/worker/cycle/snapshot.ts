@@ -4,15 +4,16 @@ import { todayInSaoPaulo } from "../../shared/sao-paulo-date";
 import { limitPct, type PlannedPercentages } from "../../shared/spend-types";
 import type { Db } from "../db/client";
 import { ensureOccurrences } from "../fixed-bills/service";
-import { computeCycleIncome } from "../income/cycle-income";
+import { computeLimitBase } from "../income/limit-base";
 import { INICIO_DO_DIA_EM_SAO_PAULO } from "../sync/regras";
 import { ensureCalendar } from "./calendar";
 import { isSnapshotReady } from "./snapshot-ready";
 
 export { isSnapshotReady };
 
-// Fotografia do ciclo (TASK-0803): a renda do ciclo anterior, o limite, as contas que se repetem e a meta por dia,
-// gravados uma vez no começo do ciclo, depois da atualização do dia. Tudo em centavos inteiros.
+// Fotografia do ciclo (TASK-0803): a base do limite (prev_income_cents: os salários dos ciclos anteriores, sem extras,
+// TASK-0219), o limite, as contas que se repetem e a meta por dia, gravados uma vez no começo do ciclo, depois da
+// atualização do dia. Tudo em centavos inteiros.
 
 export type Fotografia = {
   prevIncomeCents: number;
@@ -116,7 +117,7 @@ function ler(db: Db, householdId: string, hoje: string) {
   ]);
 }
 
-// Garante a fotografia do ciclo de hoje. Já gravada: refaz a renda do ciclo anterior e a previsão, e regrava o limite e a
+// Garante a fotografia do ciclo de hoje. Já gravada: refaz a base do limite e a previsão, e regrava o limite e a
 // meta se uma delas mudou (os percentuais do ciclo ficam). Não gravada: grava só depois da atualização do dia
 // (isSnapshotReady); antes, devolve o cálculo como provisório. No máximo 5 idas ao D1.
 export async function ensureCycleSnapshot(
@@ -136,8 +137,8 @@ export async function ensureCycleSnapshot(
   const anterior = primeira<{ key: string }>(lido[1]);
   const gravada = atual.target_computed_on !== null;
 
-  const renda = anterior ? await computeCycleIncome(db, householdId, anterior.key) : null;
-  const prevIncomeCents = renda?.totalCents ?? 0;
+  const base = await computeLimitBase(db, householdId, ciclo.key);
+  const prevIncomeCents = base.totalCents;
 
   // Previsão: as ocorrências que já existem e as que acabaram de nascer (só de contas que contam no limite).
   const criadas = await ensureOccurrences(db, householdId, ciclo);
@@ -206,16 +207,14 @@ export async function ensureCycleSnapshot(
         ciclo.key,
       ),
   ];
-  if (anterior && renda) {
+  if (anterior) {
     // O previsto de cada renda do ciclo anterior fica congelado na primeira gravação (o recálculo não o regrava).
-    const previstos: Record<string, number> = {};
-    for (const r of renda.fixedIncomes) if (r.expectedBrlCents !== null) previstos[r.id] = r.expectedBrlCents;
     comandos.push(
       db.$client
         .prepare(
           "UPDATE cycles SET income_snapshot_json = ? WHERE household_id = ? AND key = ? AND income_snapshot_json IS NULL",
         )
-        .bind(JSON.stringify(previstos), householdId, anterior.key),
+        .bind(JSON.stringify(base.previstosDoAnterior), householdId, anterior.key),
     );
   }
   await db.$client.batch(comandos);

@@ -25,7 +25,7 @@ describe("base da distribuição com os centavos menores", () => {
     const paragrafo = container.querySelector('[data-testid="base-distribuicao"]');
     expect(paragrafo?.querySelector(".mm-cents")?.textContent).toBe(",70");
     expect(paragrafo?.textContent).toBe(
-      "Base: renda de setembro, 16.568,70. Investimentos é o que sobra: ajusta sozinho para fechar 100%.",
+      "Base: salário de vocês, 16.568,70. Investimentos é o que sobra: ajusta sozinho para fechar 100%.",
     );
   });
 
@@ -33,6 +33,6 @@ describe("base da distribuição com os centavos menores", () => {
     const { container } = render(<DistributionCard percentuais={PERCENTUAIS} base={null} />);
     const paragrafo = container.querySelector('[data-testid="base-distribuicao"]');
     expect(paragrafo?.querySelector(".mm-cents")).toBeNull();
-    expect(paragrafo?.textContent).toContain("Base: a renda do ciclo anterior");
+    expect(paragrafo?.textContent).toContain("Base: o salário de vocês, que entra no começo de cada ciclo");
   });
 });

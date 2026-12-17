@@ -49,8 +49,8 @@ export function VariableIncomeCard({ variableCents, entradas }: Props) {
         <Money cents={variableCents} className="text-[18px] font-extrabold" />
       </div>
       <p className="pt-1 pb-1.5 text-[12px] leading-[1.45] text-ink-2">
-        Tudo que entra e não é salário. Transferências entre as contas de vocês e reembolsos de terceiros
-        ficam de fora.
+        Tudo que entra e não é salário, como 13º, PLR e vendas. Não conta no limite. Transferências entre as
+        contas de vocês e reembolsos de terceiros ficam de fora.
       </p>
       {entradas.variable.length === 0 ? (
         <p className="py-3.5 text-[14px] text-ink-2">Nenhuma renda variável neste ciclo.</p>

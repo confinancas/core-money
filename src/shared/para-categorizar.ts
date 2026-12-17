@@ -2,6 +2,8 @@
 // API) e a tela. Nada aqui lê o banco. Os textos seguem o protótipo ParaCategorizar.dc.html e a spec da task.
 
 import { type AiConfidence, suggestionText } from "./categorization";
+import { INCOME_SUBTYPE_LABELS } from "./income";
+
 export const FILTROS_DA_FILA = ["todos", "pix", "cartao", "entradas"] as const;
 export type FiltroDaFila = (typeof FILTROS_DA_FILA)[number];
 
@@ -93,14 +95,6 @@ export function rotuloDaOpcaoDeRenda(opcao: string): string | null {
   return ROTULO_DA_OPCAO[opcao] ?? null;
 }
 
-// Subtipo de uma entrada sugerida (sem renda fixa): o rótulo que a tela mostra depois da opção.
-const ROTULO_DO_SUBTIPO: Record<string, string> = {
-  venda: "Venda",
-  rendimento: "Rendimento",
-  cashback: "Cashback",
-  outro: "Outro",
-};
-
 // Texto da sugestão de uma entrada (TASK-0304): "Parte do salário · Salário em dólar · certeza média". A renda fixa
 // (ou o subtipo) vem depois da opção; a certeza, pelo texto da TASK-0303. Sem certeza, não há sugestão.
 export function textoDaSugestaoDeEntrada(entrada: {
@@ -112,7 +106,8 @@ export function textoDaSugestaoDeEntrada(entrada: {
 }): string | null {
   const opcao = rotuloDaOpcaoDeRenda(entrada.option ?? "");
   if (opcao === null) return null;
-  const detalhe = entrada.fixedIncomeName?.trim() || ROTULO_DO_SUBTIPO[entrada.incomeSubtype ?? ""] || null;
+  const detalhe =
+    entrada.fixedIncomeName?.trim() || INCOME_SUBTYPE_LABELS[entrada.incomeSubtype ?? ""] || null;
   const certeza = suggestionText(entrada.confidence as AiConfidence | null, entrada.reason);
   return [opcao, detalhe, certeza]
     .filter((parte): parte is string => parte !== null && parte !== "")

@@ -398,6 +398,8 @@ describe("cenário 16: renda excluída", () => {
       forma: "auto",
       texto: "SALARIO",
     });
+    // Dois ciclos atrás, também pelo extrato: é histórico, e excluir a renda não o devolve à fila (TASK-0219).
+    const historica = await entrarPeloExtrato(lar, "SALARIO DE ANTES", 400000, "2026-09-05");
     const transacao = await entrarPeloExtrato(lar, "SALARIO EMPRESA X", 500000, "2026-11-05");
     await env.DB.prepare(
       `INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on, confirmed_by)
@@ -417,6 +419,10 @@ describe("cenário 16: renda excluída", () => {
     expect(
       await contar("SELECT COUNT(*) AS total FROM fixed_income_receipts WHERE cycle_key = ?", CICLO_DE_HOJE),
     ).toBe(0);
+    expect(await linhaDaTransacao(historica)).toMatchObject({
+      income_kind: "parte_salario",
+      fixed_income_id: rendaId,
+    });
 
     const antigo = await computeCycleIncome(createDb(env.DB, newMeter()), lar.householdId, CICLO_ANTERIOR);
     expect(antigo?.brazilSalariesCents).toBe(300000);
@@ -620,8 +626,8 @@ describe("rodada 2: um lar não mexe no recebimento de outro (F6, cenário 18)",
   });
 });
 
-describe("rodada 2: a janela do recasamento é o ciclo atual e o anterior (F6)", () => {
-  it("mudar o texto solta a parte do ciclo anterior e deixa a de dois ciclos atrás", async () => {
+describe("rodada 2: a janela do recasamento é o ciclo atual e os 12 anteriores (F6, TASK-0219)", () => {
+  it("mudar o texto solta a parte do ciclo anterior e deixa a de 13 ciclos atrás", async () => {
     const lar = await criarLar();
     const app = appDoLar(lar);
     const rendaId = await criarRenda(lar, {
@@ -630,21 +636,22 @@ describe("rodada 2: a janela do recasamento é o ciclo atual e o anterior (F6)",
       forma: "auto",
       texto: "SALARIO",
     });
+    await ensureCalendar(createDb(env.DB, newMeter()), lar.householdId, "2025-10-01", "2026-11-30");
     // Ciclo anterior (2026-09): a entrada de 05/10.
     const anterior = await entrarPeloExtrato(lar, "SALARIO EMPRESA X", 300000, "2026-10-05");
-    // Dois ciclos atrás (2026-08): uma entrada ligada à renda pelo extrato, de 05/09.
+    // Treze ciclos atrás (2025-09): uma entrada ligada à renda pelo extrato, de 05/10/2025.
     const antigo = await inserirTransacao(lar, {
       movement: "pix_recebido",
       amountCents: 200000,
       descricao: "SALARIO ANTIGO",
-      localDate: "2026-09-05",
+      localDate: "2025-10-05",
     });
     await env.DB.batch([
       env.DB.prepare(
-        "UPDATE transactions SET cycle_key = '2026-08', income_kind = 'parte_salario', fixed_income_id = ?, categorized_by = 'regra' WHERE id = ?",
+        "UPDATE transactions SET cycle_key = '2025-09', income_kind = 'parte_salario', fixed_income_id = ?, categorized_by = 'regra' WHERE id = ?",
       ).bind(rendaId, antigo),
       env.DB.prepare(
-        "INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on, confirmed_by) VALUES (?, ?, '2026-08', ?, 200000, '2026-09-05', 'extrato')",
+        "INSERT INTO fixed_income_receipts (id, fixed_income_id, cycle_key, transaction_id, amount_cents, received_on, confirmed_by) VALUES (?, ?, '2025-09', ?, 200000, '2025-10-05', 'extrato')",
       ).bind(crypto.randomUUID(), rendaId, antigo),
     ]);
 
@@ -833,7 +840,7 @@ describe("rodada 2: lastFx é a cotação do dia de referência mais novo (F6)",
 // Rodada 3 (TASK-0902, Fable): o recasamento pelo PATCH do texto só casa a entrada boa. Mata as três mutações vivas do
 // filtro de candidatas: a entrada de ciclo fora de chaves, a oculta e a saída (valor negativo) no SQL.
 describe("rodada 3: o recasamento só casa a entrada boa (filtros de ciclo, oculta e saída)", () => {
-  it("PATCH do texto: só a entrada boa do ciclo atual casa; a de dois ciclos atrás, a oculta e a saída ficam sem renda", async () => {
+  it("PATCH do texto: a entrada do ciclo atual e a do histórico casam; a de 13 ciclos atrás, a oculta e a saída ficam sem renda", async () => {
     const lar = await criarLar();
     const app = appDoLar(lar);
     const rendaId = await criarRenda(lar, {
@@ -842,8 +849,10 @@ describe("rodada 3: o recasamento só casa a entrada boa (filtros de ciclo, ocul
       forma: "auto",
       texto: "OUTRO",
     });
-    // Dois ciclos atrás (05/09 cai no ciclo 2026-08): tem o texto, mas está fora do ciclo atual e do anterior.
-    const antiga = await entrarPeloExtrato(lar, "SALARIO ANTIGO", 300000, "2026-09-05");
+    // Treze ciclos atrás (05/10/2025 cai no ciclo 2025-09): tem o texto, mas está fora dos 13 ciclos recasados.
+    const antiga = await entrarPeloExtrato(lar, "SALARIO ANTIGO", 300000, "2025-10-05");
+    // Doze ciclos atrás, o mais antigo que a média do limite olha (TASK-0219): entra.
+    const historica = await entrarPeloExtrato(lar, "SALARIO DE ANTES", 300000, "2025-11-05");
     // Entrada oculta com o texto da renda.
     const oculta = await entrarPeloExtrato(lar, "SALARIO OCULTO", 300000, "2026-11-05");
     await env.DB.prepare("UPDATE transactions SET hidden = 1 WHERE id = ?").bind(oculta).run();
@@ -870,13 +879,15 @@ describe("rodada 3: o recasamento só casa a entrada boa (filtros de ciclo, ocul
     const trocou = await chamar(app, "PATCH", `/api/fixed-incomes/${rendaId}`, { statementText: "SALARIO" });
     expect(trocou.status).toBe(200);
 
-    expect(await linhaDaTransacao(boa)).toMatchObject({
-      income_kind: "parte_salario",
-      fixed_income_id: rendaId,
-    });
+    for (const id of [boa, historica]) {
+      expect(await linhaDaTransacao(id)).toMatchObject({
+        income_kind: "parte_salario",
+        fixed_income_id: rendaId,
+      });
+    }
     for (const id of [antiga, oculta, saida]) {
       expect(await linhaDaTransacao(id)).toMatchObject({ income_kind: null, fixed_income_id: null });
     }
-    expect(await contar("SELECT COUNT(*) AS total FROM fixed_income_receipts")).toBe(1);
+    expect(await contar("SELECT COUNT(*) AS total FROM fixed_income_receipts")).toBe(2);
   });
 });

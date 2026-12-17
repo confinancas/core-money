@@ -5,10 +5,10 @@ import { createDb } from "../../../src/worker/db/client";
 import { newMeter } from "../../../src/worker/db/metered-d1";
 import type { Env } from "../../../src/worker/env";
 import { type ClienteDeLote, runDailyInsight } from "../../../src/worker/insights/daily";
-import { criarLar, criarOutroLar, inserirTransacao, type Lar } from "../helpers/regras";
+import { criarLar, criarOutroLar, inserirTransacao, type Lar, receberSalario } from "../helpers/regras";
 
 // Insight do dia (TASK-0703): D1 local, Anthropic falsa, relógio injetado. Tudo [TEST]. Hoje é 10/11/2026, último dia do
-// ciclo 2026-10; renda de 10.000,00 no ciclo anterior dá limite de 6.500,00 (65%).
+// ciclo 2026-10; salário de 10.000,00 no ciclo anterior dá limite de 6.500,00 (65%).
 const ambiente = env as unknown as Env;
 const hora = (h: string) => new Date(`2026-11-10T${h}:00.000Z`); // São Paulo = UTC - 3
 const as0705 = hora("10:05");
@@ -23,14 +23,7 @@ const comMedidor = () => createDb(env.DB, newMeter());
 async function prepararLar(gastoCents: number, gastoAnteriorCents = 0): Promise<Lar> {
   const lar = await criarLar();
   await ensureCalendar(comMedidor(), lar.householdId, "2026-09-15", "2026-11-10");
-  const renda = await inserirTransacao(lar, {
-    movement: "pix_recebido",
-    amountCents: 1_000_000,
-    descricao: "[TEST] Venda",
-    localDate: "2026-09-20",
-    incomeKind: "variavel",
-  });
-  await env.DB.prepare("UPDATE transactions SET cycle_key = '2026-09' WHERE id = ?").bind(renda).run();
+  await receberSalario(lar, 1_000_000);
   const gasta = async (valor: number, data: string, ciclo: string) => {
     if (valor === 0) return;
     const id = await inserirTransacao(lar, {

@@ -536,6 +536,8 @@ export const fixedIncomes = sqliteTable(
     arrival: text("arrival").notNull(),
     statementText: text("statement_text"),
     keptUsdIsInvestment: integer("kept_usd_is_investment").notNull().default(1),
+    // O que desta renda vale no limite do ciclo seguinte (TASK-0219): ultimo, media3 ou media12 (validado na API).
+    limitBasis: text("limit_basis").notNull().default("media3"),
     archivedAt: text("archived_at"),
   },
   (t) => [
@@ -636,6 +638,8 @@ export const fixedIncomeReceipts = sqliteTable(
     cycleKey: text("cycle_key").notNull(),
     transactionId: text("transaction_id").references(() => transactions.id),
     amountCents: integer("amount_cents").notNull(),
+    // Parte do valor que é extra (13º, PLR): conta na renda do ciclo, fora do limite do ciclo seguinte (TASK-0219).
+    extraCents: integer("extra_cents").notNull().default(0),
     receivedOn: text("received_on").notNull(),
     fxRate: integer("fx_rate"),
     fxDate: text("fx_date"),
