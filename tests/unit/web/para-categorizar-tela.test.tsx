@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeaturesProvider } from "../../../src/web/app/features";
 import { ParaCategorizar } from "../../../src/web/screens/para-categorizar/ParaCategorizar";
@@ -51,10 +51,10 @@ function resposta(linhas: unknown[]) {
   };
 }
 
-function montar() {
+function montar(entrada = "/para-categorizar") {
   return render(
     <FeaturesProvider valores={{ ia: true, assistente: false, voz: false }}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entrada]}>
         <ParaCategorizar />
       </MemoryRouter>
     </FeaturesProvider>,
@@ -134,6 +134,52 @@ describe("tela Para categorizar (rodada 1)", () => {
     await usuario.click(botao);
     expect(acoes.fetchQueue).toHaveBeenCalledTimes(2);
     expect(acoes.fetchQueue).toHaveBeenLastCalledWith("todos", "cursor-1");
+  });
+});
+
+describe("aba na URL (TASK-0218)", () => {
+  it("trocar de aba leva a aba no link do item, e a URL com a aba reabre a fila nela", async () => {
+    acoes.fetchQueue.mockResolvedValue(resposta([LINHA_PIX]));
+    const { unmount } = montar();
+    await screen.findByText("Pix para JOAO P SILVA");
+    await userEvent.setup().click(screen.getByRole("radio", { name: /^Pix/ }));
+    const item = await screen.findByRole("link", { name: /JOAO P SILVA/ });
+    expect(acoes.fetchQueue).toHaveBeenLastCalledWith("pix", undefined);
+    expect(item.getAttribute("href")).toBe("/pix/t-1?fila=1&filtro=pix");
+    unmount();
+
+    montar("/para-categorizar?filtro=pix");
+    await screen.findByText("Pix para JOAO P SILVA");
+    expect(screen.getByRole("radio", { name: /^Pix/ }).getAttribute("aria-checked")).toBe("true");
+    expect(acoes.fetchQueue).toHaveBeenLastCalledWith("pix", undefined);
+  });
+
+  it("trocar de aba não empilha histórico: do item, voltar reabre a aba; de novo, sai da fila", async () => {
+    acoes.fetchQueue.mockResolvedValue(resposta([LINHA_PIX]));
+    const roteador = createMemoryRouter(
+      [
+        { path: "/inicio", element: <p>[TEST] Início</p> },
+        { path: "/para-categorizar", element: <ParaCategorizar /> },
+        { path: "/pix/:id", element: <p>[TEST] Pix</p> },
+      ],
+      { initialEntries: ["/inicio", "/para-categorizar"], initialIndex: 1 },
+    );
+    render(
+      <FeaturesProvider valores={{ ia: true, assistente: false, voz: false }}>
+        <RouterProvider router={roteador} />
+      </FeaturesProvider>,
+    );
+    const usuario = userEvent.setup();
+    await screen.findByText("Pix para JOAO P SILVA");
+    await usuario.click(screen.getByRole("radio", { name: /^Cartão/ }));
+    await usuario.click(screen.getByRole("radio", { name: /^Pix/ }));
+    await usuario.click(await screen.findByRole("link", { name: /JOAO P SILVA/ }));
+    await screen.findByText("[TEST] Pix");
+    await act(() => roteador.navigate(-1));
+    expect(roteador.state.location.search).toBe("?filtro=pix");
+    expect((await screen.findByRole("radio", { name: /^Pix/ })).getAttribute("aria-checked")).toBe("true");
+    await act(() => roteador.navigate(-1));
+    expect(roteador.state.location.pathname).toBe("/inicio");
   });
 });
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   cartaoDaIA,
   FILTROS_DA_FILA,
@@ -22,6 +22,7 @@ import { ErrorState } from "../../components/ui/error-state";
 import { GreenTop } from "../../components/ui/green-top";
 import { Segmented } from "../../components/ui/segmented";
 import { SkeletonCard } from "../../components/ui/skeleton";
+import { filtroDaBusca } from "../../hooks/useQueueNavigation";
 import { categoriaDaSugestao, QueueRow, textoDaSugestao } from "./QueueRow";
 import { gravarVisita, lerVisita } from "./visita";
 
@@ -48,7 +49,8 @@ type Confirmada = {
 
 export function ParaCategorizar() {
   const features = useFeatures();
-  const [filtro, setFiltro] = useState<FiltroDaFila>("todos");
+  const [busca, setBusca] = useSearchParams();
+  const filtro = filtroDaBusca(busca);
   const [dados, setDados] = useState<RespostaDaFila | null>(null);
   const [linhas, setLinhas] = useState<LinhaDaFila[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -272,7 +274,12 @@ export function ParaCategorizar() {
             fluido
             label="Filtrar"
             value={filtro}
-            onChange={(valor) => setFiltro(valor as FiltroDaFila)}
+            onChange={(valor) =>
+              setBusca(valor === "todos" ? {} : { filtro: valor }, {
+                replace: true,
+                preventScrollReset: true,
+              })
+            }
             options={FILTROS_DA_FILA.map((f) => ({
               value: f,
               label: `${ROTULO_DO_FILTRO[f]} ${contagens ? contagens[f] : ""}`.trim(),
@@ -316,6 +323,7 @@ export function ParaCategorizar() {
                     <QueueRow
                       key={linha.transactionId}
                       linha={linha}
+                      filtro={filtro}
                       hoje={hoje}
                       iaAtiva={iaAtiva}
                       ocupado={ocupado}

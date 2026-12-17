@@ -1,6 +1,10 @@
 import { Link } from "react-router";
 import { type AiConfidence, suggestionText } from "../../../shared/categorization";
-import { linhaDeDetalhe, textoDaSugestaoDeEntrada } from "../../../shared/para-categorizar";
+import {
+  type FiltroDaFila,
+  linhaDeDetalhe,
+  textoDaSugestaoDeEntrada,
+} from "../../../shared/para-categorizar";
 import type { LinhaDaFila } from "../../api/categorization";
 import { IconeCaixa, IconeCartao, IconeCheck } from "../../components/icons";
 import { Money } from "../../components/ui/money";
@@ -79,13 +83,14 @@ function IconeDaLinha({ tipo }: { tipo: LinhaDaFila["kind"] }) {
 
 type Props = {
   linha: LinhaDaFila;
+  filtro: FiltroDaFila;
   hoje: string;
   iaAtiva: boolean;
   ocupado: boolean;
   aoConfirmar: (linha: LinhaDaFila) => void;
 };
 
-export function QueueRow({ linha, hoje, iaAtiva, ocupado, aoConfirmar }: Props) {
+export function QueueRow({ linha, filtro, hoje, iaAtiva, ocupado, aoConfirmar }: Props) {
   // Sem a chave do Claude a linha não mostra sugestão nem ✓, mesmo que já haja sugestões gravadas (cenário 26).
   const sugestao = iaAtiva ? textoDaSugestao(linha) : null;
   const entrada = linha.kind === "entrada";
@@ -101,7 +106,7 @@ export function QueueRow({ linha, hoje, iaAtiva, ocupado, aoConfirmar }: Props) 
   return (
     <li className="flex items-center gap-3 border-b border-divider py-3.5 last:border-b-0">
       <Link
-        to={withQueueParam(linha.detailPath)}
+        to={withQueueParam(linha.detailPath, filtro)}
         className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-ink no-underline"
       >
         <IconeDaLinha tipo={linha.kind} />
