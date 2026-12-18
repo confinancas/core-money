@@ -400,16 +400,19 @@ export function ligarIofsACompraStmt(
 // Estorno da compra (TASK-0228): o crédito no cartão leva a categoria e o tipo da compra que ele devolve ou desconta, como o
 // IOF acima, e não vai para a fila. A compra é a do mesmo cartão, de 62 dias antes até o dia do estorno, já com categoria,
 // com o mesmo nome (a loja que devolve) ou com o nome depois de "Redução " (o Itaú devolve parte da mensalidade do cartão
-// como "Redução Mensalidade - Plano do cartão"). A mais recente ganha. Só grava estorno sem categoria: a regra roda antes,
+// como "Redução Mensalidade - Plano do cartão"). Ganha a de mesmo valor, depois a mais recente. A busca é pela chave
+// (índice do lar e do estabelecimento; o + em c.card_id e c.local_date tira os índices de data), não pela janela do
+// cartão, que lê muito mais. Só grava estorno sem categoria: a regra roda antes,
 // no mesmo lote, e a escolha do casal fica. A migração 0026 aplica a mesma condição ao que já estava gravado; mantenha as
 // duas iguais.
 // shortcut: a compra recategorizada depois não leva o estorno junto, como no IOF; vale corrigir se o casal reclamar.
 const COMPRA_DO_ESTORNO = `(SELECT c.id FROM transactions AS c
-    WHERE c.card_id = t.card_id AND c.household_id = t.household_id
-      AND c.local_date BETWEEN date(t.local_date, '-62 days') AND t.local_date
+    WHERE c.household_id = t.household_id
+      AND c.establishment_key IN (t.establishment_key,
+        CASE WHEN t.establishment_key LIKE 'REDUCAO %' THEN substr(t.establishment_key, 9) END)
+      AND +c.card_id = t.card_id AND +c.local_date BETWEEN date(t.local_date, '-62 days') AND t.local_date
       AND c.movement = 'compra' AND c.removed_at IS NULL AND c.category_id IS NOT NULL
-      AND t.establishment_key IN (c.establishment_key, 'REDUCAO ' || c.establishment_key)
-    ORDER BY c.local_date DESC, c.id LIMIT 1)`;
+    ORDER BY c.amount_cents = -t.amount_cents DESC, c.local_date DESC, c.id LIMIT 1)`;
 
 export function ligarEstornosACompraStmt(
   db: Db,

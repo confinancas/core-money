@@ -485,7 +485,7 @@ describe("Estorno da compra (TASK-0228)", () => {
       ...extra,
     });
 
-  it("a redução da mensalidade e o estorno da loja levam a categoria e o tipo da compra mais recente", async () => {
+  it("a redução da mensalidade e o estorno da loja levam a categoria e o tipo da compra de mesmo valor ou da mais recente", async () => {
     const lar = await criarLar();
     await compra(lar, { descricao: "Mensalidade - Plano do cartão", localDate: "2026-10-07" });
     await compra(lar, {
@@ -500,9 +500,18 @@ describe("Estorno da compra (TASK-0228)", () => {
       spendTypeSource: "categoria",
     });
 
-    const [reducao, devolucao] = await importar(lar, [
+    await compra(lar, {
+      descricao: "[TEST] MARKETPLACE",
+      amountCents: -5_000,
+      localDate: "2026-11-01",
+      categoryId: categoriaDoLar(lar, "lazer"),
+    });
+    await compra(lar, { descricao: "[TEST] MARKETPLACE", amountCents: -9_000, localDate: "2026-11-15" });
+
+    const [reducao, devolucao, mesmoValor] = await importar(lar, [
       estorno(lar, "Redução Mensalidade - Plano do cartão", "2026-11-21"),
       estorno(lar, "[TEST] LOJA QUE DEVOLVE", "2026-11-20"),
+      estorno(lar, "[TEST] MARKETPLACE", "2026-11-20"),
     ]);
 
     expect(await lerTransacao(reducao ?? "")).toMatchObject({
@@ -518,6 +527,7 @@ describe("Estorno da compra (TASK-0228)", () => {
       spend_type_source: "categoria",
       categorized_by: "estorno",
     });
+    expect((await lerTransacao(mesmoValor ?? "")).category_id).toBe(categoriaDoLar(lar, "lazer"));
   });
 
   it("outro cartão, compra depois, a mais de 62 dias, sem categoria ou de outro nome não serve; a regra do estorno ganha", async () => {
