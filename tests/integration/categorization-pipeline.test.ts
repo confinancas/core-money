@@ -462,6 +462,161 @@ describe("IOF da compra (TASK-0216)", () => {
   });
 });
 
+describe("Estorno da compra (TASK-0228)", () => {
+  const compra = (lar: Lar, extra: Partial<Parameters<typeof inserirTransacao>[1]> & { descricao: string }) =>
+    inserirTransacao(lar, {
+      na: "cartao",
+      movement: "compra",
+      amountCents: -10_000,
+      localDate: "2026-11-07",
+      categoryId: categoriaDoLar(lar, "outros"),
+      categorizedBy: "regra",
+      spendType: "fixos",
+      spendTypeSource: "regra",
+      ...extra,
+    });
+  const estorno = (lar: Lar, descricao: string, dia: string, extra: Partial<MappedTransaction> = {}) =>
+    linhaDaImportacao(lar, {
+      descricao,
+      amount_cents: 5_000,
+      local_date: dia,
+      occurred_at: `${dia}T14:00:00.000Z`,
+      movement: "estorno",
+      ...extra,
+    });
+
+  it("a redução da mensalidade e o estorno da loja levam a categoria e o tipo da compra de mesmo valor ou da mais recente", async () => {
+    const lar = await criarLar();
+    await compra(lar, { descricao: "Mensalidade - Plano do cartão", localDate: "2026-10-07" });
+    await compra(lar, {
+      descricao: "Mensalidade - Plano do cartão",
+      categoryId: categoriaDoLar(lar, "assinaturas"),
+    });
+    await compra(lar, {
+      descricao: "[TEST] LOJA QUE DEVOLVE",
+      localDate: "2026-09-25",
+      categoryId: categoriaDoLar(lar, "lazer"),
+      spendType: "prazeres",
+      spendTypeSource: "categoria",
+    });
+
+    await compra(lar, {
+      descricao: "[TEST] MARKETPLACE",
+      amountCents: -5_000,
+      localDate: "2026-11-01",
+      categoryId: categoriaDoLar(lar, "lazer"),
+    });
+    await compra(lar, { descricao: "[TEST] MARKETPLACE", amountCents: -9_000, localDate: "2026-11-15" });
+
+    const [reducao, devolucao, mesmoValor] = await importar(lar, [
+      estorno(lar, "Redução Mensalidade - Plano do cartão", "2026-11-21"),
+      estorno(lar, "[TEST] LOJA QUE DEVOLVE", "2026-11-20"),
+      estorno(lar, "[TEST] MARKETPLACE", "2026-11-20"),
+    ]);
+
+    expect(await lerTransacao(reducao ?? "")).toMatchObject({
+      category_id: categoriaDoLar(lar, "assinaturas"),
+      spend_type: "fixos",
+      spend_type_source: "regra",
+      categorized_by: "estorno",
+      rule_id: null,
+    });
+    expect(await lerTransacao(devolucao ?? "")).toMatchObject({
+      category_id: categoriaDoLar(lar, "lazer"),
+      spend_type: "prazeres",
+      spend_type_source: "categoria",
+      categorized_by: "estorno",
+    });
+    expect((await lerTransacao(mesmoValor ?? "")).category_id).toBe(categoriaDoLar(lar, "lazer"));
+  });
+
+  it("outro cartão, compra depois, a mais de 62 dias, sem categoria ou de outro nome não serve; a regra do estorno ganha", async () => {
+    const lar = await criarLar();
+    const outroCartao = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO cards (id, bank_item_id, last4, name) VALUES (?, ?, '9999', '[TEST] Outro')",
+    )
+      .bind(outroCartao, lar.bankItemId)
+      .run();
+    await compra(lar, { descricao: "[TEST] OUTRO CARTAO", localDate: "2026-11-10" });
+    await env.DB.prepare(
+      "UPDATE transactions SET card_id = ? WHERE establishment_key = '[TEST] OUTRO CARTAO'",
+    )
+      .bind(outroCartao)
+      .run();
+    await compra(lar, { descricao: "[TEST] DEPOIS", localDate: "2026-11-21" });
+    await compra(lar, { descricao: "[TEST] LONGE", localDate: "2026-09-18" });
+    await compra(lar, { descricao: "[TEST] SEM CATEGORIA", categoryId: null, categorizedBy: null });
+    await compra(lar, { descricao: "[TEST] OUTRO NOME" });
+    await compra(lar, { descricao: "[TEST] COM REGRA", categoryId: categoriaDoLar(lar, "lazer") });
+    const regra = await criarRegra(lar, {
+      scope: "estabelecimento",
+      matchValue: "[TEST] COM REGRA",
+      setCategoryId: categoriaDoLar(lar, "assinaturas"),
+    });
+
+    const ids = await importar(lar, [
+      estorno(lar, "[TEST] OUTRO CARTAO", "2026-11-20"),
+      estorno(lar, "[TEST] DEPOIS", "2026-11-20"),
+      estorno(lar, "[TEST] LONGE", "2026-11-20"),
+      estorno(lar, "[TEST] SEM CATEGORIA", "2026-11-20"),
+      estorno(lar, "[TEST] OUTRO NOME DIFERENTE", "2026-11-20"),
+      estorno(lar, "[TEST] COM REGRA", "2026-11-20"),
+    ]);
+
+    const linhas = await Promise.all(ids.map((id) => lerTransacao(id)));
+    expect(linhas.slice(0, 5).map((linha) => [linha.category_id, linha.categorized_by])).toEqual(
+      Array(5).fill([null, null]),
+    );
+    expect(linhas[5]).toMatchObject({ category_id: categoriaDoLar(lar, "assinaturas"), rule_id: regra });
+  });
+
+  it("migração 0026: o estorno já gravado segue a compra; o do casal, o IOF e o sem compra ficam", async () => {
+    const lar = await criarLar();
+    await compra(lar, { descricao: "Mensalidade - Plano do cartão" });
+    await compra(lar, { descricao: "IOF de compra internacional", amountCents: -350 });
+    const naFila = {
+      na: "cartao" as const,
+      movement: "estorno",
+      amountCents: 5_000,
+      localDate: "2026-11-21",
+    };
+    const reducao = await inserirTransacao(lar, {
+      ...naFila,
+      descricao: "Redução Mensalidade - Plano do cartão",
+      spendType: "prazeres",
+      spendTypeSource: "padrao",
+    });
+    const doCasal = await inserirTransacao(lar, {
+      ...naFila,
+      descricao: "Redução Mensalidade - Plano do cartão",
+      categoryId: categoriaDoLar(lar, "lazer"),
+      categorizedBy: lar.memberId,
+    });
+    const iof = await inserirTransacao(lar, { ...naFila, descricao: "IOF de compra internacional" });
+    const semCompra = await inserirTransacao(lar, { ...naFila, descricao: "[TEST] SEM COMPRA" });
+
+    const migracao = env.TEST_MIGRATIONS.find((m) => m.name.startsWith("0026_"));
+    expect(migracao).toBeDefined();
+    for (const comando of migracao?.queries ?? []) await env.DB.prepare(comando).run();
+
+    expect(await lerTransacao(reducao)).toMatchObject({
+      category_id: categoriaDoLar(lar, "outros"),
+      spend_type: "fixos",
+      spend_type_source: "regra",
+      categorized_by: "estorno",
+      rule_id: null,
+    });
+    expect(await lerTransacao(doCasal)).toMatchObject({
+      category_id: categoriaDoLar(lar, "lazer"),
+      categorized_by: lar.memberId,
+    });
+    // O IOF devolvido é do IOF da compra (ligarIofsACompraStmt), não do estorno.
+    expect((await lerTransacao(iof)).category_id).toBeNull();
+    expect((await lerTransacao(semCompra)).category_id).toBeNull();
+  });
+});
+
 describe("custo do pipeline e da gravação", () => {
   it("pipeline com 100 transações: no máximo 3 chamadas ao D1, e nenhum comando com mais de 100 parâmetros", async () => {
     const lar = await criarLar();

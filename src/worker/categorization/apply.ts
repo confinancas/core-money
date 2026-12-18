@@ -373,23 +373,59 @@ const COMPRA_DO_IOF = `(SELECT c.id FROM transactions AS c
       AND c.establishment_key NOT LIKE 'IOF %' AND ${ORDEM_DO_IOF} < 9
     ORDER BY ${ORDEM_DO_IOF}, abs(julianday(c.local_date) - julianday(t.local_date)), c.id LIMIT 1)`;
 
+// A categoria e o tipo da compra p (o tipo escolhido na própria linha fica), para o IOF e o estorno que seguem a compra.
+const HERDA_DA_COMPRA = `category_id = p.category_id,
+          spend_type = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type ELSE p.spend_type END,
+          spend_type_source = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type_source
+            WHEN p.spend_type_source IN ('escolhido', 'regra') THEN 'regra' ELSE p.spend_type_source END,
+          categorized_at = ?, rule_id = NULL`;
+
 export function ligarIofsACompraStmt(
   db: Db,
   entrada: { householdId: string; transactionIds: readonly string[]; now: string },
 ): D1PreparedStatement {
   return db.$client
     .prepare(
-      `UPDATE transactions AS t SET category_id = p.category_id,
-          spend_type = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type ELSE p.spend_type END,
-          spend_type_source = CASE WHEN t.spend_type_source = 'escolhido' THEN t.spend_type_source
-            WHEN p.spend_type_source IN ('escolhido', 'regra') THEN 'regra' ELSE p.spend_type_source END,
-          categorized_at = ?, categorized_by = 'iof', rule_id = NULL
+      `UPDATE transactions AS t SET ${HERDA_DA_COMPRA}, categorized_by = 'iof'
         FROM transactions AS p
         WHERE t.id IN (SELECT x.id FROM json_each(?) AS j CROSS JOIN transactions AS x ON x.id = j.value AND x.household_id = ?)
           AND t.card_id IS NOT NULL
           AND t.removed_at IS NULL AND t.establishment_key LIKE 'IOF %'
           AND (t.category_id IS NULL OR t.categorized_by = 'regra')
           AND p.id = ${COMPRA_DO_IOF}`,
+    )
+    .bind(entrada.now, JSON.stringify(entrada.transactionIds), entrada.householdId);
+}
+
+// Estorno da compra (TASK-0228): o crédito no cartão leva a categoria e o tipo da compra que ele devolve ou desconta, como o
+// IOF acima, e não vai para a fila. A compra é a do mesmo cartão, de 62 dias antes até o dia do estorno, já com categoria,
+// com o mesmo nome (a loja que devolve) ou com o nome depois de "Redução " (o Itaú devolve parte da mensalidade do cartão
+// como "Redução Mensalidade - Plano do cartão"). Ganha a de mesmo valor, depois a mais recente. A busca é pela chave
+// (índice do lar e do estabelecimento; o + em c.card_id e c.local_date tira os índices de data), não pela janela do
+// cartão, que lê muito mais. Só grava estorno sem categoria: a regra roda antes,
+// no mesmo lote, e a escolha do casal fica. A migração 0026 aplica a mesma condição ao que já estava gravado; mantenha as
+// duas iguais.
+// shortcut: a compra recategorizada depois não leva o estorno junto, como no IOF; vale corrigir se o casal reclamar.
+const COMPRA_DO_ESTORNO = `(SELECT c.id FROM transactions AS c
+    WHERE c.household_id = t.household_id
+      AND c.establishment_key IN (t.establishment_key,
+        CASE WHEN t.establishment_key LIKE 'REDUCAO %' THEN substr(t.establishment_key, 9) END)
+      AND +c.card_id = t.card_id AND +c.local_date BETWEEN date(t.local_date, '-62 days') AND t.local_date
+      AND c.movement = 'compra' AND c.removed_at IS NULL AND c.category_id IS NOT NULL
+    ORDER BY c.amount_cents = -t.amount_cents DESC, c.local_date DESC, c.id LIMIT 1)`;
+
+export function ligarEstornosACompraStmt(
+  db: Db,
+  entrada: { householdId: string; transactionIds: readonly string[]; now: string },
+): D1PreparedStatement {
+  return db.$client
+    .prepare(
+      `UPDATE transactions AS t SET ${HERDA_DA_COMPRA}, categorized_by = 'estorno'
+        FROM transactions AS p
+        WHERE t.id IN (SELECT x.id FROM json_each(?) AS j CROSS JOIN transactions AS x ON x.id = j.value AND x.household_id = ?)
+          AND t.card_id IS NOT NULL AND t.movement = 'estorno' AND t.removed_at IS NULL AND t.category_id IS NULL
+          AND t.establishment_key NOT LIKE 'IOF %'
+          AND p.id = ${COMPRA_DO_ESTORNO}`,
     )
     .bind(entrada.now, JSON.stringify(entrada.transactionIds), entrada.householdId);
 }

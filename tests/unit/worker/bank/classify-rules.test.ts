@@ -548,6 +548,8 @@ describe("linhas que a classificação nunca toca", () => {
     expect(estaProtegida({ ...renda, categorized_by: "membro-1" })).toBe(true);
     // TASK-0216: a categoria que o IOF herdou da compra é automática, não escolha de uma pessoa.
     expect(estaProtegida({ ...renda, categorized_by: "iof" })).toBe(false);
+    // TASK-0228: a do estorno que seguiu a compra também.
+    expect(estaProtegida({ ...renda, categorized_by: "estorno" })).toBe(false);
   });
 
   it("removida (removed_at) não muda e não conta como par", () => {
