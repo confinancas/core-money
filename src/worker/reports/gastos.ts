@@ -71,7 +71,7 @@ type Linha = {
 const rotuloDoCartao = (bank: string | null, last4: string | null): string =>
   [bank ?? "Cartão", last4 ? `final ${last4}` : null].filter(Boolean).join(" ");
 
-// "Nubank final 2393" no cartão; "Pix · Inter" na conta.
+// "Nubank final 1234" no cartão; "Pix · Inter" na conta.
 export function canalDaLinha(l: Pick<Linha, "card_id" | "last4" | "bank" | "movement">): string {
   if (l.card_id !== null) return rotuloDoCartao(l.bank, l.last4);
   if (l.bank === BANCO_MANUAL) return l.bank;
