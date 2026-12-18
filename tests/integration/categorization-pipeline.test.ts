@@ -555,13 +555,16 @@ describe("Estorno da compra (TASK-0228)", () => {
     ]);
 
     const linhas = await Promise.all(ids.map((id) => lerTransacao(id)));
-    expect(linhas.slice(0, 5).map((linha) => linha.category_id)).toEqual([null, null, null, null, null]);
+    expect(linhas.slice(0, 5).map((linha) => [linha.category_id, linha.categorized_by])).toEqual(
+      Array(5).fill([null, null]),
+    );
     expect(linhas[5]).toMatchObject({ category_id: categoriaDoLar(lar, "assinaturas"), rule_id: regra });
   });
 
   it("migração 0026: o estorno já gravado segue a compra; o do casal, o IOF e o sem compra ficam", async () => {
     const lar = await criarLar();
     await compra(lar, { descricao: "Mensalidade - Plano do cartão" });
+    await compra(lar, { descricao: "IOF de compra internacional", amountCents: -350 });
     const naFila = {
       na: "cartao" as const,
       movement: "estorno",
@@ -580,10 +583,7 @@ describe("Estorno da compra (TASK-0228)", () => {
       categoryId: categoriaDoLar(lar, "lazer"),
       categorizedBy: lar.memberId,
     });
-    const iofDeVolta = await inserirTransacao(lar, {
-      ...naFila,
-      descricao: "IOF de volta de Mensalidade - Plano do cartão",
-    });
+    const iof = await inserirTransacao(lar, { ...naFila, descricao: "IOF de compra internacional" });
     const semCompra = await inserirTransacao(lar, { ...naFila, descricao: "[TEST] SEM COMPRA" });
 
     const migracao = env.TEST_MIGRATIONS.find((m) => m.name.startsWith("0026_"));
@@ -601,7 +601,8 @@ describe("Estorno da compra (TASK-0228)", () => {
       category_id: categoriaDoLar(lar, "lazer"),
       categorized_by: lar.memberId,
     });
-    expect((await lerTransacao(iofDeVolta)).category_id).toBeNull();
+    // O IOF devolvido é do IOF da compra (ligarIofsACompraStmt), não do estorno.
+    expect((await lerTransacao(iof)).category_id).toBeNull();
     expect((await lerTransacao(semCompra)).category_id).toBeNull();
   });
 });
