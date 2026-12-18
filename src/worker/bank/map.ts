@@ -423,7 +423,7 @@ export function mascararDocumento(valor: string | null | undefined): string | nu
 // Entrada no cartão que é pagamento da fatura. PAGAMENTO (TASK-0207) é genérico: o Inter manda essa operação também no
 // estorno de uma compra, então ela só vale com "PAGAMENTO", "PAGTO" ou "PGTO" no texto ("PAGAMENTO ON LINE"). O Itaú manda o
 // pagamento com a operação OUTROS e o texto "Pagamento PIX" ou "PAGAMENTO COM SALDO" (TASK-0226): fora da operação
-// PAGAMENTO, o texto tem de começar pela palavra. As migrações 0022 e 0025 corrigem as linhas gravadas antes destas regras;
+// PAGAMENTO, o texto tem de começar pela palavra, e o estorno e o cashback que o banco declara ficam como estão. As migrações 0022 e 0025 corrigem as linhas gravadas antes destas regras;
 // mantenha as três iguais.
 export function ehPagamentoDeFatura(
   operacao: string | null,
@@ -432,6 +432,7 @@ export function ehPagamentoDeFatura(
 ): boolean {
   if (operacao === "PAGAMENTO_FATURA" || categoria === "Credit card payment") return true;
   if (operacao === "PAGAMENTO") return /PAGAMENTO|PAGTO|PGTO/i.test(descricao);
+  if (operacao === "ESTORNO" || operacao === "CASHBACK") return false;
   return /^ *(PAGAMENTO|PAGTO|PGTO)/i.test(descricao);
 }
 

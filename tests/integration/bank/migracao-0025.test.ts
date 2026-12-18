@@ -105,6 +105,15 @@ describe("migração 0025: pagamento da fatura do Itaú gravado como estorno", (
       descricao: "[TEST] ESTORNO PAGAMENTO DUPLICADO",
       localDate: "2026-02-21",
     });
+    const estornoDeclarado = await inserirTransacao(lar, {
+      ...cartao,
+      amountCents: 3_000,
+      descricao: "Pagamento estornado",
+      localDate: "2026-09-12",
+    });
+    await env.DB.prepare("UPDATE transactions SET provider_operation_type = 'ESTORNO' WHERE id = ?")
+      .bind(estornoDeclarado)
+      .run();
     const travado = await inserirTransacao(lar, {
       ...cartao,
       amountCents: 5_000,
@@ -144,6 +153,7 @@ describe("migração 0025: pagamento da fatura do Itaú gravado como estorno", (
     expect(await estadoDe(saidaLonge)).toEqual(INTACTA("pix_enviado"));
     expect(await estadoDe(cancelamento)).toEqual(INTACTA("estorno"));
     expect(await estadoDe(meioDoTexto)).toEqual(INTACTA("estorno"));
+    expect(await estadoDe(estornoDeclarado)).toEqual(INTACTA("estorno"));
     expect(await estadoDe(travado)).toEqual(INTACTA("estorno"));
     expect(await estadoDe(doCasal)).toEqual(PAGAMENTO);
     expect(await estadoDe(saidaDoCasal)).toEqual(INTACTA("pix_enviado"));

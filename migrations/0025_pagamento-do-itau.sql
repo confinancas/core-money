@@ -11,6 +11,7 @@ WITH cartao AS (
   WHERE card_id IS NOT NULL AND amount_cents > 0 AND removed_at IS NULL AND movement = 'estorno' AND movement_locked = 0
     AND (UPPER(LTRIM(original_description)) LIKE 'PAGAMENTO%' OR UPPER(LTRIM(original_description)) LIKE 'PAGTO%'
       OR UPPER(LTRIM(original_description)) LIKE 'PGTO%')
+    AND COALESCE(provider_operation_type, '') NOT IN ('ESTORNO', 'CASHBACK')
     AND NOT EXISTS (SELECT 1 FROM fixed_income_receipts AS r WHERE r.transaction_id = transactions.id)
 ),
 saida AS (
@@ -52,4 +53,5 @@ WHERE card_id IS NOT NULL
   AND movement_locked = 0
   AND (UPPER(LTRIM(original_description)) LIKE 'PAGAMENTO%' OR UPPER(LTRIM(original_description)) LIKE 'PAGTO%'
     OR UPPER(LTRIM(original_description)) LIKE 'PGTO%')
+  AND COALESCE(provider_operation_type, '') NOT IN ('ESTORNO', 'CASHBACK')
   AND NOT EXISTS (SELECT 1 FROM fixed_income_receipts AS r WHERE r.transaction_id = transactions.id);

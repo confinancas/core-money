@@ -433,7 +433,7 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
       descricao: "[TEST] Locadora",
     });
     const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
-    // Dezembro: os 374,16 do banco; janeiro: o banco não mandou, e a projeção repete a base.
+    // Dezembro: os 411,16 do banco; janeiro: o banco não mandou, e a projeção repete a base.
     expect(resposta.futureInstallmentsCents).toBe(41_116 + 41_118);
   });
 

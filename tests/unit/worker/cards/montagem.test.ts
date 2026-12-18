@@ -55,7 +55,7 @@ describe("montarSerie", () => {
     });
     const serie = montarSerie(
       [fatura("aberta", "2026-12-08", "aberta"), fatura("banco-jan", "2027-01-08", "futura")],
-      // O banco pôs o resto na primeira parcela (374,18) e mandou a segunda (374,16); a outra loja não veio. O total
+      // O banco pôs o resto na primeira parcela (411,18) e mandou a segunda (411,16); a outra loja não veio. O total
       // da futura do banco (com uma compra à vista, 999,00) não entra: só a parcela que casou.
       new Map([["banco-jan", v(41_116 + 99_900)]]),
       [parcela("[TEST] Loja", 1, -41_118), parcela("[TEST] Outra", 1, -10_000)],

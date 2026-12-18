@@ -372,6 +372,12 @@ describe("mapMovement: tabela de movimentos", () => {
       "estorno",
     ],
     [
+      "cartão: estorno declarado com a palavra no começo",
+      { amount: -50, operationType: "ESTORNO", description: "Pagamento estornado" },
+      CARTAO_TIPO,
+      "estorno",
+    ],
+    [
       "cartão: cancelamento do Itaú (OUTROS)",
       { amount: -50, operationType: "OUTROS", description: "CANC COMPRA INTERNACIONAL" },
       CARTAO_TIPO,
