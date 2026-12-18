@@ -176,6 +176,13 @@
       "when": 1797541258948,
       "tag": "0024_categoria-impostos",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797623755613,
+      "tag": "0025_pagamento-do-itau",
+      "breakpoints": true
     }
   ]
 }

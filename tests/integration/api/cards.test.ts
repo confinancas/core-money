@@ -412,7 +412,7 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
       cartaoId: cartao,
       faturaId: "b-aberta",
       data: "2026-11-02",
-      valorCentavos: -37_418,
+      valorCentavos: -41_118,
       parcela: [1, 3],
       descricao: "[TEST] Locadora",
     });
@@ -428,13 +428,13 @@ describe("GET /api/cards (cenário 1: a lista)", () => {
       cartaoId: cartao,
       faturaId: "b-futura-banco",
       data: "2026-12-02",
-      valorCentavos: -37_416,
+      valorCentavos: -41_116,
       parcela: [2, 3],
       descricao: "[TEST] Locadora",
     });
     const resposta = RespostaDeCartoesSchema.parse((await chamar(appDoLar(lar), "/api/cards")).corpo);
-    // Dezembro: os 374,16 do banco; janeiro: o banco não mandou, e a projeção repete a base.
-    expect(resposta.futureInstallmentsCents).toBe(37_416 + 37_418);
+    // Dezembro: os 411,16 do banco; janeiro: o banco não mandou, e a projeção repete a base.
+    expect(resposta.futureInstallmentsCents).toBe(41_116 + 41_118);
   });
 
   it("cenário 10: os dois membros do lar veem os mesmos cartões", async () => {
@@ -739,9 +739,9 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     const cartao = lar.cardId;
     const fatura = (id: string, fecha: string, banco: number) =>
       inserirFatura(cartao, { id, fecha, vence: `${fecha.slice(0, 8)}17`, status: "paga", banco });
-    await fatura("n1", "2026-02-10", 112_888);
-    await fatura("n2", "2026-03-10", 108_291);
-    await fatura("n3", "2026-04-10", 109_845);
+    await fatura("n1", "2026-02-10", 131_960);
+    await fatura("n2", "2026-03-10", 120_450);
+    await fatura("n3", "2026-04-10", 125_730);
     const credito = (id: string, data: string, valorCentavos: number) =>
       inserirCompra({
         id,
@@ -751,9 +751,9 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
         valorCentavos,
         movimento: "pagamento_fatura",
       });
-    await credito("pg1", "2026-02-13", 112_888);
+    await credito("pg1", "2026-02-13", 131_960);
     // Pago no próprio dia em que a fatura de março fechou: é dela, e entra no ciclo de abril.
-    await credito("pg2", "2026-03-10", 108_291);
+    await credito("pg2", "2026-03-10", 120_450);
     // Crédito no dia do fechamento de abril com outro valor: antecipação de abril.
     await credito("ant", "2026-04-10", 5_000);
     // Cashback não é pagamento: não vira antecipado.
@@ -767,9 +767,9 @@ describe("GET /api/cards/:cardId (detalhe)", () => {
     });
     const detalhe = RespostaDeCartaoSchema.parse((await chamar(appDoLar(lar), `/api/cards/${cartao}`)).corpo);
     expect(detalhe.bills.map((b) => [b.billId, b.spentCents, b.advancedCents])).toEqual([
-      ["n1", 112_888, 0],
-      ["n2", 108_291, 0],
-      ["n3", 109_845 - 108_291 + 108_291 + 5_000, 5_000],
+      ["n1", 131_960, 0],
+      ["n2", 120_450, 0],
+      ["n3", 125_730 - 120_450 + 120_450 + 5_000, 5_000],
     ]);
   });
 

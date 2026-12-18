@@ -84,10 +84,10 @@ describe("saldo negativo no depósito (TASK-0225)", () => {
   it("conta corrente com saldo negativo conta como cheque especial usado, e o uso à parte não soma de novo", async () => {
     const lar = await criarLar();
     await calendario(lar);
-    await env.DB.prepare("UPDATE accounts SET balance_cents = -236149, overdraft_used_cents = 0 WHERE id = ?")
+    await env.DB.prepare("UPDATE accounts SET balance_cents = -248310, overdraft_used_cents = 0 WHERE id = ?")
       .bind(lar.accountId)
       .run();
-    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 236_149 });
+    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 248_310 });
 
     await env.DB.prepare(
       "UPDATE accounts SET balance_cents = -57000, overdraft_used_cents = 57000 WHERE id = ?",
@@ -112,7 +112,7 @@ describe("GET /api/cycle/payables", () => {
     await calendario(lar);
     const fechaEm = (id: string, dia: string) =>
       env.DB.prepare("UPDATE bills SET closes_on = ? WHERE id = ?").bind(dia, id).run();
-    await fatura(lar.cardId, ID("velha"), "2026-09", "fechada", 3_580, "2026-09-19");
+    await fatura(lar.cardId, ID("velha"), "2026-09", "fechada", 4_270, "2026-09-19");
     await fechaEm(ID("velha"), "2026-09-10");
     // Nem a sintética mais nova do mesmo cartão nem a fatura mais nova de outro cartão escondem a do banco.
     const outroCartao = crypto.randomUUID();
@@ -126,7 +126,7 @@ describe("GET /api/cycle/payables", () => {
     await fechaEm("sint:[TEST]:2026-10-12", "2026-10-12");
     const comASintetica = await lerContas(lar);
     expect(comASintetica.pending.map((p) => p.id)).toContain(ID("velha"));
-    expect((await lerResumo(lar)).deposit?.pendingCents).toBe(3_580);
+    expect((await lerResumo(lar)).deposit?.pendingCents).toBe(4_270);
     await env.DB.prepare("DELETE FROM bills WHERE id = 'sint:[TEST]:2026-10-12'").run();
 
     await fatura(lar.cardId, ID("nova"), "2026-10", "fechada", 20_000, "2026-10-19");

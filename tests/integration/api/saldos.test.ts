@@ -44,7 +44,7 @@ describe("GET /api/balances", () => {
 
   it("correntes, poupança e caixinha do lar; investimento, banco desconectado e outro lar ficam de fora", async () => {
     const lar = await criarLar();
-    await env.DB.prepare("UPDATE accounts SET balance_cents = -236149 WHERE id = ?")
+    await env.DB.prepare("UPDATE accounts SET balance_cents = -248310 WHERE id = ?")
       .bind(lar.accountId)
       .run();
     await conta(lar, "[TEST] poupanca", "poupanca", 1_000);
@@ -66,7 +66,7 @@ describe("GET /api/balances", () => {
     const contas = await lerSaldos(lar);
     expect(contas.map((c) => [c.id, c.kind, c.balanceCents])).toEqual([
       ["[TEST] caixinha", "caixinha", 2_000],
-      [lar.accountId, "corrente", -236_149],
+      [lar.accountId, "corrente", -248_310],
       ["[TEST] poupanca", "poupanca", 1_000],
     ]);
     expect(contas[1]).toMatchObject({
