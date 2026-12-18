@@ -5,6 +5,7 @@ import { IconeAlerta, IconeSetaDireita } from "../../components/icons";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { GlassBubble } from "../../components/ui/glass-bubble";
+import { Money } from "../../components/ui/money";
 import { MoneyText } from "../../components/ui/money-text";
 import { StatusPill } from "../../components/ui/status-pill";
 import type { ModeloDoInicio } from "./view-model";
@@ -229,6 +230,62 @@ export function DepositIncomeTiles({ deposito, renda }: Pick<ModeloDoInicio, "de
         <p className="text-[20px] font-extrabold">{renda.valor ? <MoneyText texto={renda.valor} /> : "—"}</p>
       </Link>
     </div>
+  );
+}
+
+// Bloco 8a (TASK-0225): saldo das contas correntes, o guardado e o asterisco do cheque especial. Abre Saldo em conta.
+export function SaldoCard({ saldo }: { saldo: NonNullable<ModeloDoInicio["saldo"]> }) {
+  const { nota } = saldo;
+  return (
+    <Link
+      to="/saldo"
+      className="flex flex-col gap-1 rounded-card bg-card px-[22px] py-5 text-ink no-underline shadow-card"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <Titulo>Saldo em conta</Titulo>
+        <IconeSetaDireita size={18} className="text-ink-2" />
+      </span>
+      <span
+        className="text-[26px] font-extrabold"
+        style={saldo.cents < 0 ? { color: COR_DO_VAZIO } : undefined}
+      >
+        <Money cents={saldo.cents} />
+      </span>
+      {saldo.chequeCents > 0 && (
+        <span className="text-[12px] font-bold" style={{ color: COR_DO_VAZIO }}>
+          Com <Money cents={saldo.chequeCents} /> no cheque especial
+        </span>
+      )}
+      {saldo.guardadoCents > 0 && (
+        <span className="text-[12px] text-ink-2">
+          + <Money cents={saldo.guardadoCents} /> guardado em poupança e caixinhas
+        </span>
+      )}
+      {nota && (
+        <span className="mt-1 rounded-[12px] bg-primary-soft px-3 py-2 text-[12px] font-bold text-[#17804F]">
+          ✱ {nota.sai ? "Dá para sair do cheque especial" : "Dá para diminuir o cheque especial"}
+          {!nota.sai && (
+            <>
+              {" em "}
+              <Money cents={nota.cents} />
+            </>
+          )}
+          {nota.unica ? (
+            <>
+              : {nota.unica.de} → {nota.unica.para}
+              {nota.sai && (
+                <>
+                  , <Money cents={nota.cents} />
+                </>
+              )}
+              .
+            </>
+          ) : (
+            ` com ${nota.quantas} transferências entre as contas.`
+          )}
+        </span>
+      )}
+    </Link>
   );
 }
 

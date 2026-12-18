@@ -20,6 +20,7 @@ const CONVENCAO: [string, Frame, Aba | undefined, string][] = [
   ["/notificacoes", "detail", "inicio", "Notificações"],
   ["/para-categorizar", "detail", "inicio", "Para categorizar"],
   ["/pix/:transactionId", "detail", "inicio", "Pix enviado"],
+  ["/saldo", "detail", "inicio", "Saldo em conta"],
   ["/cartoes/:cardId", "detail", "cartoes", "Cartão"],
   ["/compras/:transactionId", "detail", "cartoes", "Compra"],
   ["/pix-recebido/:transactionId", "detail", "renda", "Pix recebido"],

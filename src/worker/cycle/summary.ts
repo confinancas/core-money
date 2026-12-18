@@ -66,8 +66,9 @@ const SQL_CONTAS_A_VENCER = `SELECT COALESCE(SUM(o.expected_cents), 0) AS total
   WHERE b.household_id = ? AND o.cycle_key = ? AND o.status = 'pendente' AND b.archived_at IS NULL
     AND COALESCE(b.spend_type, 'prazeres') NOT IN ('metas', 'investimentos')`;
 
+// Saldo negativo é cheque especial: o Inter o manda assim, sem o uso do limite à parte (chequeEspecialDe, TASK-0225).
 const SQL_SALDOS = `SELECT bi.institution_name AS name, SUM(MAX(a.balance_cents, 0)) AS balance_cents,
-    SUM(a.overdraft_used_cents) AS overdraft_cents, MAX(a.balance_at) AS balance_at
+    SUM(MAX(a.overdraft_used_cents, -MIN(a.balance_cents, 0))) AS overdraft_cents, MAX(a.balance_at) AS balance_at
   FROM accounts AS a JOIN bank_items AS bi ON bi.id = a.bank_item_id
   JOIN pluggy_connections AS pc ON pc.id = bi.connection_id
   WHERE pc.household_id = ? AND bi.disconnected_at IS NULL AND a.kind = 'corrente'

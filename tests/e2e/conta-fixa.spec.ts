@@ -204,7 +204,7 @@ test("Contas do mês com um nome comprido: o nome encurta, e a tela não passa d
     ].join("; "),
   );
   await page.goto("/contas");
-  await expect(page.getByRole("button", { name: new RegExp("nome bem comprido CF") })).toBeVisible();
+  await expect(page.getByRole("button", { name: /nome bem comprido CF/ })).toBeVisible();
   const sobra = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

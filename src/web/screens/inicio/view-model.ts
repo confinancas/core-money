@@ -4,6 +4,7 @@ import type { CycleSummary } from "../../../shared/cycle-summary";
 import { formatDayMonth, monthNamePt, weekdayPt } from "../../../shared/format/dates";
 import { formatMoney } from "../../../shared/money";
 import { linhaDeDetalhe } from "../../../shared/para-categorizar";
+import { nomesDasContas, resumoDosSaldos } from "../../../shared/saldos";
 import { SPEND_TYPE_DEFS } from "../../../shared/spend-types";
 import type { RespostaDaFila } from "../../api/categorization";
 import { withQueueParam } from "../../hooks/useQueueNavigation";
@@ -49,6 +50,14 @@ export type ModeloDoInicio = {
   proximoCiclo: { valor: string; texto: string } | null;
   deposito: { tipo: "falta" | "sobra" | "concluido"; titulo: string; valor: string | null };
   renda: { titulo: string; valor: string | null };
+  // Saldo em conta (TASK-0225): nulo sem conta corrente, poupança ou caixinha conectada.
+  saldo: {
+    cents: number;
+    guardadoCents: number;
+    chequeCents: number;
+    // O asterisco: sair do cheque especial (ou diminuir) com o dinheiro parado em outra conta.
+    nota: { sai: boolean; cents: number; quantas: number; unica: { de: string; para: string } | null } | null;
+  } | null;
   insight: { texto: string; alerta: boolean } | null;
   categorias: {
     id: string | null;
@@ -172,6 +181,29 @@ export function buildHomeViewModel(
         ? { tipo: "sobra", titulo: "Sobra nas contas", valor: formatMoney(Math.abs(d.neededCents)) }
         : { tipo: "falta", titulo: "Falta depositar", valor: formatMoney(d?.neededCents ?? 0) };
 
+  const resumo = resumoDosSaldos(h.accounts);
+  const nomes = nomesDasContas(h.accounts);
+  const [primeira] = resumo.transferencias;
+  const saldo: ModeloDoInicio["saldo"] =
+    h.accounts.length === 0
+      ? null
+      : {
+          cents: resumo.saldoCents,
+          guardadoCents: resumo.guardadoCents,
+          chequeCents: resumo.chequeCents,
+          nota: primeira
+            ? {
+                sai: resumo.restanteCents === 0,
+                cents: resumo.transferencias.reduce((soma, t) => soma + t.cents, 0),
+                quantas: resumo.transferencias.length,
+                unica:
+                  resumo.transferencias.length === 1
+                    ? { de: nomes.get(primeira.deId) ?? "", para: nomes.get(primeira.paraId) ?? "" }
+                    : null,
+              }
+            : null,
+        };
+
   const maior = h.categories[0]?.amountCents ?? 0;
 
   return {
@@ -223,6 +255,7 @@ export function buildHomeViewModel(
       titulo: "Salário no limite",
       valor: s.prevIncomeCents === null ? null : formatMoney(s.prevIncomeCents),
     },
+    saldo,
     insight: h.insight ? { texto: h.insight.text, alerta: h.insight.alert } : null,
     categorias: h.categories.map((c) => ({
       id: c.id,

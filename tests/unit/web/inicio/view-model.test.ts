@@ -65,6 +65,7 @@ const inicio = (mudancas: Partial<RespostaDoInicio> = {}): RespostaDoInicio => (
   lastSync: null,
   failedBanks: [],
   nextCycle: { key: "2026-11", startsOn: "2026-11-11", endsOn: "2026-12-10", committedCents: 0 },
+  accounts: [],
   ...mudancas,
 });
 
@@ -224,6 +225,44 @@ describe("buildHomeViewModel", () => {
     expect(m.categorias[0]?.filhas[0]?.texto).toBe("620,00 · 35%");
     expect(m.categorias[0]).toMatchObject({ maior: true, largura: 100 });
     expect(m.categorias[1]).toMatchObject({ maior: false, largura: 50 });
+  });
+
+  it("saldo em conta (TASK-0225): sem conta é nulo; o asterisco diz sair ou diminuir, com a transferência única", () => {
+    expect(buildHomeViewModel(resumo(), inicio(), null).saldo).toBeNull();
+    const conta = (id: string, banco: string, saldo: number) => ({
+      id,
+      bankName: banco,
+      bankColor: null,
+      connectionLabel: "[TEST] Conexão",
+      kind: "corrente" as const,
+      name: "[TEST] Conta",
+      balanceCents: saldo,
+      overdraftCents: 0,
+      balanceAt: "2026-10-11T09:00:00Z",
+    });
+    const sai = buildHomeViewModel(
+      resumo(),
+      inicio({ accounts: [conta("a", "[TEST] Inter", -82_000), conta("b", "[TEST] Bradesco", 150_000)] }),
+      null,
+    ).saldo;
+    expect(sai).toEqual({
+      cents: 68_000,
+      guardadoCents: 0,
+      chequeCents: 82_000,
+      nota: { sai: true, cents: 82_000, quantas: 1, unica: { de: "[TEST] Bradesco", para: "[TEST] Inter" } },
+    });
+    const diminui = buildHomeViewModel(
+      resumo(),
+      inicio({ accounts: [conta("a", "[TEST] Inter", -236_149), conta("b", "[TEST] Bradesco", 54_657)] }),
+      null,
+    ).saldo;
+    expect(diminui?.nota).toMatchObject({ sai: false, cents: 54_657 });
+    const semFonte = buildHomeViewModel(
+      resumo(),
+      inicio({ accounts: [conta("a", "[TEST] Inter", -100)] }),
+      null,
+    );
+    expect(semFonte.saldo?.nota).toBeNull();
   });
 
   it("próximo ciclo só com valor, insight, sem bancos e atualização", () => {

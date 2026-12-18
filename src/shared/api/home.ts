@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ContaComSaldoSchema } from "./saldos";
 
 // Contrato de GET /api/home (TASK-0401): o que o Início mostra além do resumo do ciclo (TASK-0804) e da fila (TASK-0304).
 // Valores em centavos; datas AAAA-MM-DD; instantes em ISO 8601.
@@ -40,6 +41,8 @@ export const RespostaDoInicioSchema = z.object({
     endsOn: Data,
     committedCents: Centavos,
   }),
+  // Contas com saldo (TASK-0225): o Início soma e sugere as transferências.
+  accounts: z.array(ContaComSaldoSchema),
 });
 
 export type RespostaDoInicio = z.infer<typeof RespostaDoInicioSchema>;

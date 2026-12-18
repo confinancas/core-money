@@ -77,6 +77,7 @@ const home = (hasBanks: boolean) => ({
   lastSync: null,
   failedBanks: [],
   nextCycle: { key: "2026-11", startsOn: "2026-11-11", endsOn: "2026-12-10", committedCents: 0 },
+  accounts: [],
 });
 
 const fila = {
