@@ -421,15 +421,18 @@ export function mascararDocumento(valor: string | null | undefined): string | nu
 }
 
 // Entrada no cartão que é pagamento da fatura. PAGAMENTO (TASK-0207) é genérico: o Inter manda essa operação também no
-// estorno de uma compra, então ela só vale com "PAGAMENTO", "PAGTO" ou "PGTO" no texto ("PAGAMENTO ON LINE"). A migração 0022
-// corrige as linhas gravadas antes desta regra; mantenha as duas iguais.
+// estorno de uma compra, então ela só vale com "PAGAMENTO", "PAGTO" ou "PGTO" no texto ("PAGAMENTO ON LINE"). O Itaú manda o
+// pagamento com a operação OUTROS e o texto "Pagamento PIX" ou "PAGAMENTO COM SALDO" (TASK-0226): fora da operação
+// PAGAMENTO, o texto tem de começar pela palavra. As migrações 0022 e 0025 corrigem as linhas gravadas antes destas regras;
+// mantenha as três iguais.
 export function ehPagamentoDeFatura(
   operacao: string | null,
   categoria: string | null | undefined,
   descricao: string,
 ): boolean {
   if (operacao === "PAGAMENTO_FATURA" || categoria === "Credit card payment") return true;
-  return operacao === "PAGAMENTO" && /PAGAMENTO|PAGTO|PGTO/i.test(descricao);
+  if (operacao === "PAGAMENTO") return /PAGAMENTO|PAGTO|PGTO/i.test(descricao);
+  return /^ *(PAGAMENTO|PAGTO|PGTO)/i.test(descricao);
 }
 
 // Movimento pela conta e pelo sinal. Conta BANK: DEBIT é saída, CREDIT é entrada. Cartão: valor do Pluggy negativo é pagamento.
