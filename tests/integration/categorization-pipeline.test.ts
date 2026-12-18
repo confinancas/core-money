@@ -322,7 +322,7 @@ describe("IOF da compra (TASK-0216)", () => {
     inserirTransacao(lar, {
       na: "cartao",
       movement: "compra",
-      amountCents: -56925,
+      amountCents: -61230,
       localDate: "2026-11-23",
       categoryId: categoriaDoLar(lar, "assinaturas"),
       categorizedBy: "regra",
@@ -375,7 +375,7 @@ describe("IOF da compra (TASK-0216)", () => {
     });
 
     const [daCompra, semCompra] = await importar(lar, [
-      iof(lar, "IOF de compra internacional", -1992, "2026-11-24"),
+      iof(lar, "IOF de compra internacional", -2143, "2026-11-24"),
       iof(lar, "IOF de compra internacional", -500, "2026-11-24"),
     ]);
 
@@ -404,8 +404,8 @@ describe("IOF da compra (TASK-0216)", () => {
         local_date: "2026-11-23",
       }),
       iof(lar, "IOF de volta de [TEST] Assinatura X", 350, "2026-11-23"),
-      iof(lar, "IOF de volta de [TEST] Longe", 1992, "2026-11-23"),
-      iof(lar, "IOF de volta de [TEST] Sem categoria", 1992, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Longe", 2143, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Sem categoria", 2143, "2026-11-23"),
     ]);
 
     expect((await lerTransacao(junto ?? "")).category_id).toBe(categoriaDoLar(lar, "assinaturas"));
@@ -448,8 +448,8 @@ describe("IOF da compra (TASK-0216)", () => {
     });
 
     const [noCartao, naConta] = await importar(lar, [
-      iof(lar, "IOF de volta de [TEST] Viagem", 1992, "2026-11-23"),
-      iof(lar, "IOF de volta de [TEST] Viagem", 1992, "2026-11-23", {
+      iof(lar, "IOF de volta de [TEST] Viagem", 2143, "2026-11-23"),
+      iof(lar, "IOF de volta de [TEST] Viagem", 2143, "2026-11-23", {
         card_id: null,
         account_id: lar.accountId,
       }),

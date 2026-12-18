@@ -23,7 +23,7 @@ const conta = (id: string, mudancas: Partial<ContaComSaldo> = {}): ContaComSaldo
 
 describe("chequeEspecialDe", () => {
   it("saldo negativo é cheque especial, e o uso do limite à parte também, sem contar duas vezes", () => {
-    expect(chequeEspecialDe(conta("a", { balanceCents: -236_149 }))).toBe(236_149);
+    expect(chequeEspecialDe(conta("a", { balanceCents: -248_310 }))).toBe(248_310);
     expect(chequeEspecialDe(conta("a", { balanceCents: 0, overdraftCents: 57_000 }))).toBe(57_000);
     expect(chequeEspecialDe(conta("a", { balanceCents: -57_000, overdraftCents: 57_000 }))).toBe(57_000);
     expect(chequeEspecialDe(conta("a", { kind: "poupanca", balanceCents: -100 }))).toBe(0);
@@ -44,13 +44,13 @@ describe("resumoDosSaldos", () => {
 
   it("cobre só uma parte: transfere o que tem e diz quanto fica", () => {
     const r = resumoDosSaldos([
-      conta("neg", { balanceCents: -236_149 }),
-      conta("pos", { balanceCents: 54_657 }),
-      conta("centavos", { balanceCents: 50 }),
+      conta("neg", { balanceCents: -248_310 }),
+      conta("pos", { balanceCents: 61_420 }),
+      conta("centavos", { balanceCents: 80 }),
     ]);
-    expect(r.saldoCents).toBe(-236_149 + 54_657 + 50);
-    expect(r.transferencias).toEqual([{ deId: "pos", paraId: "neg", cents: 54_657 }]);
-    expect(r.restanteCents).toBe(236_149 - 54_657);
+    expect(r.saldoCents).toBe(-248_310 + 61_420 + 80);
+    expect(r.transferencias).toEqual([{ deId: "pos", paraId: "neg", cents: 61_420 }]);
+    expect(r.restanteCents).toBe(248_310 - 61_420);
   });
 
   it("a corrente vem antes da poupança e da caixinha, e o guardado fica fora do saldo", () => {

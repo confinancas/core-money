@@ -253,10 +253,10 @@ describe("buildHomeViewModel", () => {
     });
     const diminui = buildHomeViewModel(
       resumo(),
-      inicio({ accounts: [conta("a", "[TEST] Inter", -236_149), conta("b", "[TEST] Bradesco", 54_657)] }),
+      inicio({ accounts: [conta("a", "[TEST] Inter", -248_310), conta("b", "[TEST] Bradesco", 61_420)] }),
       null,
     ).saldo;
-    expect(diminui?.nota).toMatchObject({ sai: false, cents: 54_657 });
+    expect(diminui?.nota).toMatchObject({ sai: false, cents: 61_420 });
     const duas = buildHomeViewModel(
       resumo(),
       inicio({
