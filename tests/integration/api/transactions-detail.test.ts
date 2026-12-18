@@ -191,6 +191,7 @@ describe("GET /api/transactions/:id", () => {
     });
     const deIa = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: "ia" });
     const deIof = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: "iof" });
+    const deEstorno = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: "estorno" });
     const dePessoa = await compraNoCartao(lar, { categoryId: categoria, categorizedBy: lar.memberId });
     await env.DB.prepare("UPDATE transactions SET ai_confidence = 'pouca' WHERE id = ?").bind(deRegra).run();
 
@@ -205,6 +206,9 @@ describe("GET /api/transactions/:id", () => {
     expect(
       ((await (await obter(appDoLar(lar), deIof)).json()) as { categorizedBy: string }).categorizedBy,
     ).toBe("iof");
+    expect(
+      ((await (await obter(appDoLar(lar), deEstorno)).json()) as { categorizedBy: string }).categorizedBy,
+    ).toBe("estorno");
     const pessoa = (await (await obter(appDoLar(lar), dePessoa)).json()) as Record<string, unknown>;
     expect(pessoa.categorizedBy).toBe("pessoa");
     expect(JSON.stringify(pessoa)).not.toContain(lar.memberId);

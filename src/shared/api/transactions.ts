@@ -29,7 +29,7 @@ export const DetalheDaCompraSchema = z.object({
   customName: z.string().nullable(),
   displayName: z.string(),
   category: z.object({ id: z.string(), name: z.string(), parentName: z.string().nullable() }).nullable(),
-  categorizedBy: z.enum(["pessoa", "regra", "ia", "iof"]).nullable(),
+  categorizedBy: z.enum(["pessoa", "regra", "ia", "iof", "estorno"]).nullable(),
   aiSuggestion: z
     .object({
       categoryId: z.string(),

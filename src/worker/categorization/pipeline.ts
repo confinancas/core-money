@@ -6,7 +6,12 @@ import { linkKnownPayments } from "../fixed-bills/matcher";
 import { type CandidataDeEntrada, casamentosDoExtrato, type RendaDoExtrato } from "../income/casamento-puro";
 import { classifyIncomeStmts, opcaoDoTipo } from "../income/classification";
 import { escritasDosCasamentos, SQL_RENDAS_DO_EXTRATO } from "../income/statement-match";
-import { applyRuleToTransactionStmt, ligarIofsACompraStmt, type RegraParaAplicar } from "./apply";
+import {
+  applyRuleToTransactionStmt,
+  ligarEstornosACompraStmt,
+  ligarIofsACompraStmt,
+  type RegraParaAplicar,
+} from "./apply";
 import { enqueuePendingStmt, markBackfillStmt } from "./queue";
 
 // Pipeline de regras na importação (TASK-0302). Chamado pelo afterIngest, depois da classificação e do ciclo, só com os
@@ -220,6 +225,15 @@ export async function processNewTransactions(
     .filter((linha) => linha.card_id !== null && /^IOF\s/i.test(linha.description))
     .map((l) => l.id);
   if (iofs.length > 0) escritas.push(ligarIofsACompraStmt(db, { householdId, transactionIds: iofs, now }));
+  // Estorno da compra (TASK-0228): o mesmo caminho do IOF, para o crédito que devolve ou desconta uma compra do cartão.
+  const estornos = linhas
+    .filter(
+      (linha) => linha.card_id !== null && linha.movement === "estorno" && !/^IOF\s/i.test(linha.description),
+    )
+    .map((l) => l.id);
+  if (estornos.length > 0) {
+    escritas.push(ligarEstornosACompraStmt(db, { householdId, transactionIds: estornos, now }));
+  }
 
   const pending: string[] = [];
   const naFila: string[] = [];

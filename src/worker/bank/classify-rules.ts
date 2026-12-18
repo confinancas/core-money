@@ -264,7 +264,8 @@ export function estaProtegida(linha: LinhaClassificavel): boolean {
     (linha.categorized_by !== null &&
       linha.categorized_by !== "regra" &&
       linha.categorized_by !== "ia" &&
-      linha.categorized_by !== "iof")
+      linha.categorized_by !== "iof" &&
+      linha.categorized_by !== "estorno")
   );
 }
 

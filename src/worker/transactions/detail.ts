@@ -113,10 +113,11 @@ type LinhaDoDetalhe = {
 const stmtDetalhe = (db: Db, householdId: string, id: string): D1PreparedStatement =>
   db.$client.prepare(SQL_DETALHE).bind(id, householdId);
 
-// Quem categorizou sai como pessoa, regra, IA ou IOF (a categoria da compra, TASK-0216). O id do membro não sai da API.
-function quemCategorizou(valor: string | null): "pessoa" | "regra" | "ia" | "iof" | null {
+// Quem categorizou sai como pessoa, regra, IA, IOF ou estorno (a categoria da compra, TASK-0216 e TASK-0228). O id do
+// membro não sai da API.
+function quemCategorizou(valor: string | null): "pessoa" | "regra" | "ia" | "iof" | "estorno" | null {
   if (valor === null) return null;
-  if (valor === "regra" || valor === "ia" || valor === "iof") return valor;
+  if (valor === "regra" || valor === "ia" || valor === "iof" || valor === "estorno") return valor;
   return "pessoa";
 }
 

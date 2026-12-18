@@ -183,6 +183,13 @@
       "when": 1797623755613,
       "tag": "0025_pagamento-do-itau",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797633107049,
+      "tag": "0026_estorno-segue-a-compra",
+      "breakpoints": true
     }
   ]
 }

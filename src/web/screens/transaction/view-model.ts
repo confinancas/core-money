@@ -141,9 +141,11 @@ export function textoDaCategoria(detalhe: DetalheDaCompra): {
         ? "Automática: vocês já confirmaram antes. Toque para trocar"
         : detalhe.categorizedBy === "iof"
           ? "Automática: a mesma da compra que gerou o IOF. Toque para trocar"
-          : detalhe.categorizedBy === "ia"
-            ? "Sugerida pela IA no histórico, sem conferência. Toque para trocar"
-            : "Toque para trocar";
+          : detalhe.categorizedBy === "estorno"
+            ? "Automática: a mesma da compra que este crédito devolve ou desconta. Toque para trocar"
+            : detalhe.categorizedBy === "ia"
+              ? "Sugerida pela IA no histórico, sem conferência. Toque para trocar"
+              : "Toque para trocar";
     return { nome, sub, semCategoria: false };
   }
 
