@@ -78,7 +78,7 @@ export function Saldo() {
         {resumo && (
           <div className="mx-auto max-w-[760px]">
             <p className="text-[13px] font-semibold text-white/82">
-              Contas correntes, já com o cheque especial
+              Contas correntes, já descontado o cheque especial
             </p>
             <Money cents={resumo.saldoCents} className="text-[34px] font-extrabold" />
           </div>

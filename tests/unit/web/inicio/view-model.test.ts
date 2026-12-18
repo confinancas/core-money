@@ -257,6 +257,18 @@ describe("buildHomeViewModel", () => {
       null,
     ).saldo;
     expect(diminui?.nota).toMatchObject({ sai: false, cents: 54_657 });
+    const duas = buildHomeViewModel(
+      resumo(),
+      inicio({
+        accounts: [
+          conta("a", "[TEST] Inter", -50_000),
+          conta("b", "[TEST] Bradesco", 30_000),
+          conta("c", "[TEST] Itaú", 20_000),
+        ],
+      }),
+      null,
+    ).saldo;
+    expect(duas?.nota).toEqual({ sai: true, cents: 50_000, quantas: 2, unica: null });
     const semFonte = buildHomeViewModel(
       resumo(),
       inicio({ accounts: [conta("a", "[TEST] Inter", -100)] }),

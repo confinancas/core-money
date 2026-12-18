@@ -90,7 +90,28 @@ describe("resumoDosSaldos", () => {
     ]);
     expect(r.transferencias).toEqual([]);
     expect(r.restanteCents).toBe(6_000);
-    expect(r.saldoCents).toBe(-5_000 + 999 - 1_000);
+    // A conta com saldo e uso do limite soma como no "Quanto depositar", mas nunca é fonte.
+    expect(r.saldoCents).toBe(-5_000 + 999 + 80_000 - 1_000);
+  });
+
+  it("fonte que fica com menos de 10,00 depois de uma transferência não paga a dívida seguinte", () => {
+    const r = resumoDosSaldos([
+      conta("grande", { balanceCents: -40_000 }),
+      conta("pequena", { balanceCents: -10_000 }),
+      conta("pos", { balanceCents: 40_500 }),
+    ]);
+    expect(r.transferencias).toEqual([{ deId: "pos", paraId: "grande", cents: 40_000 }]);
+    expect(r.restanteCents).toBe(10_000);
+  });
+
+  it("o resto miúdo de uma dívida que já recebeu transferência não vira outra transferência", () => {
+    const r = resumoDosSaldos([
+      conta("neg", { balanceCents: -40_000 }),
+      conta("corr", { balanceCents: 39_999 }),
+      conta("poup", { kind: "poupanca", balanceCents: 500_000 }),
+    ]);
+    expect(r.transferencias).toEqual([{ deId: "corr", paraId: "neg", cents: 39_999 }]);
+    expect(r.restanteCents).toBe(1);
   });
 
   it("sem conta no negativo, sem transferência", () => {

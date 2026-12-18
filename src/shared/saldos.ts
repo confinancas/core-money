@@ -57,6 +57,8 @@ export function resumoDosSaldos(contas: readonly ContaComSaldo[]): ResumoDosSald
       if (falta === 0) break;
       if (fonte.sobra < SOBRA_MINIMA_CENTS) continue;
       const cents = Math.min(falta, fonte.sobra);
+      // O resto miúdo de uma dívida que já recebeu transferência fica como está: não vale outra transferência.
+      if (cents < SOBRA_MINIMA_CENTS && falta < chequeEspecialDe(para)) break;
       transferencias.push({ deId: fonte.conta.id, paraId: para.id, cents });
       fonte.sobra -= cents;
       falta -= cents;
@@ -64,9 +66,10 @@ export function resumoDosSaldos(contas: readonly ContaComSaldo[]): ResumoDosSald
     restanteCents += falta;
   }
   return {
+    // A mesma conta do "Quanto depositar": saldo positivo menos o cheque especial.
     saldoCents: contas
       .filter((conta) => conta.kind === "corrente")
-      .reduce((soma, conta) => soma + livreDe(conta) - chequeEspecialDe(conta), 0),
+      .reduce((soma, conta) => soma + Math.max(conta.balanceCents, 0) - chequeEspecialDe(conta), 0),
     guardadoCents: contas
       .filter((conta) => conta.kind !== "corrente")
       .reduce((soma, conta) => soma + Math.max(conta.balanceCents, 0), 0),

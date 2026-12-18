@@ -50,6 +50,11 @@ describe("GET /api/balances", () => {
     await conta(lar, "[TEST] poupanca", "poupanca", 1_000);
     await conta(lar, "[TEST] caixinha", "caixinha", 2_000);
     await conta(lar, "[TEST] acoes", "outra", 9_000_000);
+    // Caixinha resgatada: não veio na última leitura do banco e ficou com o saldo antigo.
+    await conta(lar, "[TEST] resgatada", "caixinha", 82_000);
+    await env.DB.prepare(
+      "UPDATE accounts SET balance_at = '2026-10-01T03:00:00.000Z' WHERE id = '[TEST] resgatada'",
+    ).run();
     const desligado = crypto.randomUUID();
     await env.DB.prepare(
       "INSERT INTO bank_items (id, connection_id, institution_name, disconnected_at, created_at) SELECT ?, connection_id, '[TEST] Velho', ?, ? FROM bank_items WHERE id = ?",

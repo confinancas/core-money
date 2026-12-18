@@ -1,5 +1,9 @@
 import type { ContaComSaldo, TipoDeConta } from "../../shared/saldos";
 
+// A sincronização grava todas as contas do banco com a mesma hora. A que não veio na última leitura (caixinha resgatada,
+// conta encerrada) fica com o saldo antigo e sai da soma. Pede a conta com o alias `a`.
+export const SO_DA_ULTIMA_LEITURA = `a.balance_at = (SELECT MAX(u.balance_at) FROM accounts AS u WHERE u.bank_item_id = a.bank_item_id)`;
+
 // Contas com saldo do lar (TASK-0225): correntes, poupanças e caixinhas de bancos conectados. Investimento fica de fora,
 // e o banco interno das despesas lançadas à mão nasce desconectado. Poucas linhas: uma por conta.
 export const SQL_CONTAS_COM_SALDO = `SELECT a.id, a.kind, a.name, a.balance_cents, a.overdraft_used_cents, a.balance_at,
@@ -8,6 +12,7 @@ export const SQL_CONTAS_COM_SALDO = `SELECT a.id, a.kind, a.name, a.balance_cent
   JOIN bank_items AS bi ON bi.id = a.bank_item_id
   JOIN pluggy_connections AS pc ON pc.id = bi.connection_id
   WHERE pc.household_id = ? AND bi.disconnected_at IS NULL AND a.kind IN ('corrente', 'poupanca', 'caixinha')
+    AND ${SO_DA_ULTIMA_LEITURA}
   ORDER BY bi.created_at, bi.id, a.kind, a.id`;
 
 type Linha = {

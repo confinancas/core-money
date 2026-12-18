@@ -6,6 +6,7 @@ import {
   type SaldoDoBanco,
 } from "../../shared/cycle-summary";
 import { limitPct } from "../../shared/spend-types";
+import { SO_DA_ULTIMA_LEITURA } from "../accounts/saldos";
 import type { Db } from "../db/client";
 import { pendingPayablesParams, pendingPayablesTotalSql } from "../payables/pending";
 import { SPENT_IN_LIMIT_SQL } from "./predicates";
@@ -71,7 +72,7 @@ const SQL_SALDOS = `SELECT bi.institution_name AS name, SUM(MAX(a.balance_cents,
     SUM(MAX(a.overdraft_used_cents, -MIN(a.balance_cents, 0))) AS overdraft_cents, MAX(a.balance_at) AS balance_at
   FROM accounts AS a JOIN bank_items AS bi ON bi.id = a.bank_item_id
   JOIN pluggy_connections AS pc ON pc.id = bi.connection_id
-  WHERE pc.household_id = ? AND bi.disconnected_at IS NULL AND a.kind = 'corrente'
+  WHERE pc.household_id = ? AND bi.disconnected_at IS NULL AND a.kind = 'corrente' AND ${SO_DA_ULTIMA_LEITURA}
   GROUP BY bi.id ORDER BY bi.created_at, bi.id`;
 
 const primeira = <T>(r: D1Result<unknown> | undefined): T | undefined =>

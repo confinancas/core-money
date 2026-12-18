@@ -572,10 +572,11 @@ describe("S13 — saldos: só conta corrente, MAX por conta, bancos na ordem de 
       env.DB.prepare(
         "INSERT INTO bank_items (id, connection_id, institution_name, created_at) VALUES (?, ?, '[TEST] Banco só caixinha', '2026-02-01T00:00:00.000Z')",
       ).bind(soCaixinha, conexao?.c),
-      conta(antigo, "corrente", -10000, 10000, "2026-10-11T08:00:00.000Z"),
+      // A sincronização grava todas as contas do banco com a mesma hora (TASK-0225).
+      conta(antigo, "corrente", -10000, 10000, "2026-10-11T10:30:00.000Z"),
       conta(antigo, "corrente", 50000, 0, "2026-10-11T10:30:00.000Z"),
-      conta(antigo, "caixinha", 99999, 0, "2026-10-11T11:00:00.000Z"),
-      conta(antigo, "poupanca", 88888, 0, "2026-10-11T11:00:00.000Z"),
+      conta(antigo, "caixinha", 99999, 0, "2026-10-11T10:30:00.000Z"),
+      conta(antigo, "poupanca", 88888, 0, "2026-10-11T10:30:00.000Z"),
       conta(soCaixinha, "caixinha", 77777, 0, "2026-10-11T11:30:00.000Z"),
       env.DB.prepare(
         "UPDATE accounts SET balance_cents = 2000, balance_at = '2026-10-11T09:00:00.000Z' WHERE id = ?",

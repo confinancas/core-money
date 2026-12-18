@@ -95,6 +95,14 @@ describe("saldo negativo no depósito (TASK-0225)", () => {
       .bind(lar.accountId)
       .run();
     expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 57_000 });
+
+    // Corrente encerrada: não veio na última leitura do banco, e o saldo antigo sai da soma.
+    await env.DB.prepare(
+      "INSERT INTO accounts (id, bank_item_id, kind, name, balance_cents, overdraft_used_cents, balance_at) VALUES ('[TEST] encerrada', ?, 'corrente', '[TEST] Encerrada', 90000, 0, '2026-10-01T03:00:00.000Z')",
+    )
+      .bind(lar.bankItemId)
+      .run();
+    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 57_000 });
   });
 });
 
