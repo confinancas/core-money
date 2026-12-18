@@ -20,6 +20,7 @@ import {
   NoBanksCard,
   PaceBalloon,
   QueueCard,
+  SaldoCard,
   SyncFooter,
   TargetTiles,
 } from "./inicio/blocos";
@@ -99,6 +100,7 @@ export function Inicio() {
       limite: <LimitCard limite={m.limite} />,
       fech: m.fechamentos ? <ClosingsCard f={m.fechamentos} /> : null,
       prox: m.proximoCiclo ? <NextCycleCard p={m.proximoCiclo} /> : null,
+      saldo: m.saldo ? <SaldoCard saldo={m.saldo} /> : null,
       dep: <DepositIncomeTiles deposito={m.deposito} renda={m.renda} />,
       insight: m.insight ? <InsightCard texto={m.insight.texto} alerta={m.insight.alerta} /> : null,
       cats: m.categorias.length > 0 ? <CategoriesCard categorias={m.categorias} /> : null,
@@ -110,15 +112,15 @@ export function Inicio() {
       largura === "desktop"
         ? [
             ["neg", "fila", "avisos"],
-            ["limite", "fech", "prox", "dep"],
+            ["limite", "fech", "prox", "saldo", "dep"],
             ["insight", "cats", "sync"],
           ]
         : largura === "tablet"
           ? [
               ["neg", "fila", "avisos", "limite", "fech", "prox"],
-              ["dep", "insight", "cats", "sync"],
+              ["saldo", "dep", "insight", "cats", "sync"],
             ]
-          : [["neg", "fila", "avisos", "limite", "fech", "prox", "dep", "insight", "cats", "sync"]];
+          : [["neg", "fila", "avisos", "limite", "fech", "prox", "saldo", "dep", "insight", "cats", "sync"]];
     corpo = (
       <div
         className="grid grid-cols-1 items-start gap-4"

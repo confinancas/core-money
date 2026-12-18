@@ -40,6 +40,7 @@ import { Recuperar } from "./screens/Recuperar";
 import { Relatorio } from "./screens/Relatorio";
 import { Renda } from "./screens/renda/Renda";
 import { RendaFixa } from "./screens/renda/RendaFixa";
+import { Saldo } from "./screens/Saldo";
 import { RequireSession } from "./session/RequireSession";
 
 // Telas que um app põe no lugar das provisórias, pelo path da rota da tabela.
@@ -64,6 +65,7 @@ export const ROTAS: RotaDaTabela[] = [
   },
 
   { path: "/inicio", frame: "tab", tab: "inicio", title: "Início", element: <Inicio /> },
+  { path: "/saldo", frame: "detail", tab: "inicio", title: "Saldo em conta", element: <Saldo /> },
   { path: "/cartoes", frame: "tab", tab: "cartoes", title: "Cartões", element: <Cartoes /> },
   { path: "/contas", frame: "tab", tab: "contas", title: "Contas do mês", element: <Contas /> },
   { path: "/renda", frame: "tab", tab: "renda", title: "Renda", element: <Renda /> },

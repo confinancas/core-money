@@ -80,6 +80,32 @@ const lerContas = async (lar: Lar) =>
 const lerResumo = async (lar: Lar) =>
   ResumoDoDepositoSchema.parse(await (await callApi(appDoLar(lar), "GET", "/api/cycle/summary")).json());
 
+describe("saldo negativo no depósito (TASK-0225)", () => {
+  it("conta corrente com saldo negativo conta como cheque especial usado, e o uso à parte não soma de novo", async () => {
+    const lar = await criarLar();
+    await calendario(lar);
+    await env.DB.prepare("UPDATE accounts SET balance_cents = -236149, overdraft_used_cents = 0 WHERE id = ?")
+      .bind(lar.accountId)
+      .run();
+    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 236_149 });
+
+    await env.DB.prepare(
+      "UPDATE accounts SET balance_cents = -57000, overdraft_used_cents = 57000 WHERE id = ?",
+    )
+      .bind(lar.accountId)
+      .run();
+    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 57_000 });
+
+    // Corrente encerrada: não veio na última leitura do banco, e o saldo antigo sai da soma.
+    await env.DB.prepare(
+      "INSERT INTO accounts (id, bank_item_id, kind, name, balance_cents, overdraft_used_cents, balance_at) VALUES ('[TEST] encerrada', ?, 'corrente', '[TEST] Encerrada', 90000, 0, '2026-10-01T03:00:00.000Z')",
+    )
+      .bind(lar.bankItemId)
+      .run();
+    expect((await lerResumo(lar)).deposit).toMatchObject({ balanceCents: 0, overdraftCents: 57_000 });
+  });
+});
+
 describe("GET /api/cycle/payables", () => {
   it("fatura fechada com outra mais nova, fechada ou paga, sai da lista e do depósito (TASK-0224)", async () => {
     const lar = await criarLar();

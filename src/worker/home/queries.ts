@@ -2,6 +2,7 @@ import type { RespostaDoInicio } from "../../shared/api/home";
 import { projectFutureBills, ultimasDeCadaSerie } from "../../shared/cards/installments";
 import { type Ciclo, cycleAfter, cycleForDate } from "../../shared/cycle";
 import { displayName } from "../../shared/transactions/display-name";
+import { contasComSaldo, SQL_CONTAS_COM_SALDO } from "../accounts/saldos";
 import { cicloDaData, rotuloDoCartao } from "../cards/montagem";
 import { escopoDeCartoes, sqlParcelasDaBase } from "../cards/queries";
 import { calendarioDaLeitura, ensureCalendar, leituraCalendarioStmts } from "../cycle/calendar";
@@ -155,16 +156,18 @@ export async function loadHome(
   const { cycle, next, cicloDe } = ctx;
   const c = db.$client;
   const escopo = escopoDeCartoes(householdId);
-  const [lar, bancos, fechamentos, categorias, insight, gastoDoProximo, bases, mandadas] = await c.batch([
-    c.prepare(SQL_LAR).bind(householdId),
-    c.prepare(SQL_BANCOS_DO_LAR).bind(householdId),
-    c.prepare(sqlFechamentos(escopo)).bind(...escopo.params, cycle.startsOn, cycle.endsOn),
-    c.prepare(SQL_CATEGORIAS).bind(householdId, cycle.key),
-    c.prepare(SQL_INSIGHT).bind(householdId, today),
-    c.prepare(SQL_GASTO_DO_PROXIMO).bind(householdId, next.key),
-    c.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
-    c.prepare(sqlParcelasJaMandadas(escopo)).bind(householdId, next.key, ...escopo.params),
-  ]);
+  const [lar, bancos, fechamentos, categorias, insight, gastoDoProximo, bases, mandadas, contas] =
+    await c.batch([
+      c.prepare(SQL_LAR).bind(householdId),
+      c.prepare(SQL_BANCOS_DO_LAR).bind(householdId),
+      c.prepare(sqlFechamentos(escopo)).bind(...escopo.params, cycle.startsOn, cycle.endsOn),
+      c.prepare(SQL_CATEGORIAS).bind(householdId, cycle.key),
+      c.prepare(SQL_INSIGHT).bind(householdId, today),
+      c.prepare(SQL_GASTO_DO_PROXIMO).bind(householdId, next.key),
+      c.prepare(sqlParcelasDaBase(escopo)).bind(...escopo.params),
+      c.prepare(sqlParcelasJaMandadas(escopo)).bind(householdId, next.key, ...escopo.params),
+      c.prepare(SQL_CONTAS_COM_SALDO).bind(householdId),
+    ]);
 
   const l = linhas<Record<string, number>>(lar)[0] ?? {};
 
@@ -272,5 +275,6 @@ export async function loadHome(
           cicloDe,
         ),
     },
+    accounts: contasComSaldo(contas),
   };
 }
