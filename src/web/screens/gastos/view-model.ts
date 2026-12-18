@@ -31,7 +31,7 @@ export const temFiltro = (f: Filtros): boolean =>
 export const periodoDosGastos = (c: Gastos["cycle"]): string =>
   `${formatDayMonth(c.startsOn)} – ${c.closed ? formatDayMonth(c.endsOn) : "hoje"}`;
 
-// "25/11 · Mercado · Nubank final 2393".
+// "25/11 · Mercado · Nubank final 1234".
 export const detalheDoGasto = (g: Gastos["items"][number]): string =>
   [formatDayMonth(g.localDate), g.categoryName ?? "Sem categoria", g.channel].join(" · ");
 

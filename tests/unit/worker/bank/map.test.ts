@@ -150,23 +150,23 @@ describe("mapTransaction: cenários da especificação", () => {
   });
 
   it("compra internacional no cartão grava o valor em reais (amountInAccountCurrency), e não o da moeda da compra", () => {
-    const linha = mapTransaction(transacao({ amount: 35, amountInAccountCurrency: 201.72 }), contaCartao());
+    const linha = mapTransaction(transacao({ amount: 32, amountInAccountCurrency: 187.35 }), contaCartao());
 
-    expect(linha).toMatchObject({ movement: "compra", amount_cents: -20172 });
+    expect(linha).toMatchObject({ movement: "compra", amount_cents: -18735 });
   });
 
   it.each([
-    ["negativo", -7.06],
-    ["positivo", 7.06],
+    ["negativo", -6.48],
+    ["positivo", 6.48],
   ])(
     "estorno internacional no cartão usa o valor em reais com o sinal do amount (reais %s)",
     (_rotulo, emReais) => {
       const linha = mapTransaction(
-        transacao({ amount: -1.2, amountInAccountCurrency: emReais }),
+        transacao({ amount: -1.1, amountInAccountCurrency: emReais }),
         contaCartao(),
       );
 
-      expect(linha).toMatchObject({ movement: "estorno", amount_cents: 706 });
+      expect(linha).toMatchObject({ movement: "estorno", amount_cents: 648 });
     },
   );
 
