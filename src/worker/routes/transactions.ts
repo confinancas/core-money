@@ -76,7 +76,13 @@ export function transacoesDetalheRoutes(
     const corpo = CorpoDoPatchSchema.safeParse(bruto);
     if (!corpo.success) return dadosInvalidos(c);
 
-    const resultado = await patchTransaction(c.var.db, householdId, c.req.param("id"), corpo.data);
+    const resultado = await patchTransaction(
+      c.var.db,
+      householdId,
+      c.req.param("id"),
+      corpo.data,
+      agora().toISOString(),
+    );
     if (resultado.tipo === "nao_encontrada")
       return apiError(c, 404, "not_found", "Transação não encontrada.");
     if (resultado.tipo === "recusada") return apiError(c, 422, resultado.codigo, resultado.mensagem);

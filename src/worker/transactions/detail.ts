@@ -3,6 +3,7 @@ import { addDays, addMonthsClamped } from "../../shared/cycle";
 import type { SpendType } from "../../shared/spend-types";
 import { docKindDe } from "../../shared/transactions/counterparty";
 import { displayName } from "../../shared/transactions/display-name";
+import { estornosSeguemACompraStmt } from "../categorization/apply";
 import type { Db } from "../db/client";
 import { assertSpendTypeAllowed } from "../spend-types/resolve";
 import { idDoManual } from "./manual-id";
@@ -265,6 +266,7 @@ export async function patchTransaction(
   householdId: string,
   id: string,
   corpo: CorpoDoPatch,
+  now: string,
 ): Promise<ResultadoDoPatch> {
   const atual = await getTransactionDetail(db, householdId, id);
   if (atual === null) return { tipo: "nao_encontrada" };
@@ -333,8 +335,13 @@ export async function patchTransaction(
       `UPDATE transactions SET ${sets.join(", ")} WHERE id = ? AND household_id = ? AND removed_at IS NULL`,
     )
     .bind(...valores, id, householdId);
-  const [, releitura] = await db.$client.batch([update, stmtDetalhe(db, householdId, id)]);
-  const linha = releitura?.results[0] as LinhaDoDetalhe | undefined;
+  // O tipo novo de uma compra do cartão vai para os estornos que a seguem (TASK-0229), no mesmo lote.
+  const seguem =
+    corpo.spendType === undefined
+      ? []
+      : [estornosSeguemACompraStmt(db, { householdId, transactionId: id, now })];
+  const resultados = await db.$client.batch([update, ...seguem, stmtDetalhe(db, householdId, id)]);
+  const linha = resultados[resultados.length - 1]?.results[0] as LinhaDoDetalhe | undefined;
   if (!linha) return { tipo: "nao_encontrada" };
   return { tipo: "ok", detalhe: paraDetalhe(linha) };
 }
