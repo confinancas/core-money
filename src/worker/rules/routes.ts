@@ -7,6 +7,7 @@ import { termoDeBusca } from "../../shared/texto-busca";
 import {
   applyRuleRetroactiveSliceStmts,
   applyRuleToPendingStmt,
+  estornosSeguemACompraStmt,
   type RegraParaAplicar,
   setTransactionCategoryStmt,
 } from "../categorization/apply";
@@ -208,6 +209,7 @@ export function transacoesRoutes(
           ruleId: null,
           now,
         }),
+        estornosSeguemACompraStmt(db, { householdId, transactionId: id, now }),
       ]);
       return c.json({ transactionId: id, categoryId: corpo.categoryId, rule: null, retroactive: null }, 200);
     }
@@ -241,8 +243,10 @@ export function transacoesRoutes(
       }),
       ...up.comandos,
       ...fatia,
+      // Depois da fatia, que troca as outras compras da chave: os estornos delas vão junto (TASK-0229).
+      estornosSeguemACompraStmt(db, { householdId, ruleId: up.id, now }),
     ]);
-    const retroativo = resultados.slice(-fatia.length);
+    const retroativo = resultados.slice(1 + up.comandos.length, 1 + up.comandos.length + fatia.length);
     const contagem = retroativo[retroativo.length - 1]?.results?.[0] as { restantes: number } | undefined;
     return c.json(
       {
@@ -388,6 +392,8 @@ export function regrasRoutes(
           })
         : [];
     comandos.push(...fatia);
+    if (fatia.length > 0)
+      comandos.push(estornosSeguemACompraStmt(db, { householdId, ruleId: regra.id, now }));
     const pendentes =
       createdFrom === "lembrar"
         ? applyRuleToPendingStmt(db, { householdId, rule: regra, excludeTransactionId: transactionId, now })
@@ -396,7 +402,7 @@ export function regrasRoutes(
     if (pendentes !== null) comandos.push(pendentes);
 
     const resultados = await db.$client.batch(comandos);
-    const retroativo = fatia.length > 0 ? resultados.slice(up.comandos.length) : [];
+    const retroativo = resultados.slice(up.comandos.length, up.comandos.length + fatia.length);
     const contagem = retroativo[retroativo.length - 1]?.results?.[0] as { restantes: number } | undefined;
     const alsoResolved =
       indicePendentes >= 0

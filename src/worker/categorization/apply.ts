@@ -404,8 +404,7 @@ export function ligarIofsACompraStmt(
 // (índice do lar e do estabelecimento; o + em c.card_id e c.local_date tira os índices de data), não pela janela do
 // cartão, que lê muito mais. Só grava estorno sem categoria: a regra roda antes,
 // no mesmo lote, e a escolha do casal fica. A migração 0026 aplica a mesma condição ao que já estava gravado; mantenha as
-// duas iguais.
-// shortcut: a compra recategorizada depois não leva o estorno junto, como no IOF; vale corrigir se o casal reclamar.
+// duas iguais. A compra que muda depois leva o estorno junto (estornosSeguemACompraStmt, abaixo).
 const COMPRA_DO_ESTORNO = `(SELECT c.id FROM transactions AS c
     WHERE c.household_id = t.household_id
       AND c.establishment_key IN (t.establishment_key,
@@ -428,6 +427,39 @@ export function ligarEstornosACompraStmt(
           AND p.id = ${COMPRA_DO_ESTORNO}`,
     )
     .bind(entrada.now, JSON.stringify(entrada.transactionIds), entrada.householdId);
+}
+
+// O estorno acompanha a compra (TASK-0229): quando o casal troca o tipo ou a categoria de uma compra do cartão, ou uma
+// regra a troca, os estornos que já seguiam uma compra da mesma chave (categorized_by = 'estorno') ligam de novo, pela
+// mesma COMPRA_DO_ESTORNO. O tipo da mensalidade é do casal (Fixos para um, Conforto para outro), e a redução vai junto.
+// A chave sai do SQL: a da compra (pelo id) ou a da regra de estabelecimento (pelo id). O estorno que o casal escolheu
+// (categorized_by é o membro) fica; o tipo escolhido na própria linha também (HERDA_DA_COMPRA).
+// shortcut: o IOF não acompanha a compra (só liga na importação), e o desfazer da fila e o apagar regra, que tiram a
+// categoria da compra, deixam o estorno com a antiga; vale estender se o casal reclamar.
+export function estornosSeguemACompraStmt(
+  db: Db,
+  entrada: { householdId: string; now: string } & ({ transactionId: string } | { ruleId: string }),
+): D1PreparedStatement {
+  const [chave, id] =
+    "transactionId" in entrada
+      ? [
+          "SELECT establishment_key AS k FROM transactions WHERE id = ? AND household_id = ? AND card_id IS NOT NULL AND movement = 'compra'",
+          entrada.transactionId,
+        ]
+      : [
+          "SELECT match_value AS k FROM rules WHERE id = ? AND household_id = ? AND scope = 'estabelecimento'",
+          entrada.ruleId,
+        ];
+  return db.$client
+    .prepare(
+      `WITH chave AS (${chave})
+      UPDATE transactions AS t SET ${HERDA_DA_COMPRA}, categorized_by = 'estorno'
+        FROM transactions AS p
+        WHERE t.household_id = ? AND t.establishment_key IN (SELECT k FROM chave UNION ALL SELECT 'REDUCAO ' || k FROM chave)
+          AND t.categorized_by = 'estorno' AND t.removed_at IS NULL
+          AND p.id = ${COMPRA_DO_ESTORNO}`,
+    )
+    .bind(id, entrada.householdId, entrada.now, entrada.householdId);
 }
 
 // ── Fila Para categorizar (TASK-0304) ─────────────────────────────────────────────────────────────────────────────
