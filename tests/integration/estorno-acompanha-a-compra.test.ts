@@ -183,7 +183,7 @@ describe("Estorno acompanha a compra (TASK-0229)", () => {
       .run();
     const regra = await criarRegra(lar, {
       scope: "estabelecimento",
-      matchValue: establishmentKey(MENSALIDADE),
+      matchValue: establishmentKey(MENSALIDADE) ?? "",
       setCategoryId: categoriaDoLar(lar, "lazer"),
       setSpendType: "conforto",
       createdFrom: "aplicar_todas",
