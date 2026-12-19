@@ -64,7 +64,7 @@ async function cenario(lar: Lar) {
     });
   const reducao = (
     localDate: string,
-    extra: { categorizedBy?: string; spendType?: string; spendTypeSource?: string } = {},
+    extra: { categorizedBy?: string; spendType?: string; spendTypeSource?: string; removedAt?: string } = {},
   ) =>
     inserirTransacao(lar, {
       na: "cartao",
@@ -85,6 +85,7 @@ async function cenario(lar: Lar) {
     escolhidaPeloCasal: await reducao("2026-11-21", { categorizedBy: lar.memberId }),
     // O casal escolheu só o tipo desta: a categoria acompanha, o tipo fica.
     tipoEscolhido: await reducao("2026-11-22", { spendType: "conforto", spendTypeSource: "escolhido" }),
+    removida: await reducao("2026-11-23", { removedAt: AGORA }),
   };
 }
 
@@ -115,6 +116,7 @@ describe("Estorno acompanha a compra (TASK-0229)", () => {
       spend_type: "conforto",
       spend_type_source: "escolhido",
     });
+    expect((await lerTransacao(c.removida)).spend_type).toBe("prazeres");
   });
 
   it("a categoria escolhida na mensalidade, sem e com 'Aplicar a todas', vai para as reduções que a seguem", async () => {

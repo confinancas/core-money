@@ -434,7 +434,8 @@ export function ligarEstornosACompraStmt(
 // mesma COMPRA_DO_ESTORNO. O tipo da mensalidade é do casal (Fixos para um, Conforto para outro), e a redução vai junto.
 // A chave sai do SQL: a da compra (pelo id) ou a da regra de estabelecimento (pelo id). O estorno que o casal escolheu
 // (categorized_by é o membro) fica; o tipo escolhido na própria linha também (HERDA_DA_COMPRA).
-// shortcut: o IOF não acompanha a compra (só liga na importação); vale estender se o casal reclamar.
+// shortcut: o IOF não acompanha a compra (só liga na importação), e o desfazer da fila e o apagar regra, que tiram a
+// categoria da compra, deixam o estorno com a antiga; vale estender se o casal reclamar.
 export function estornosSeguemACompraStmt(
   db: Db,
   entrada: { householdId: string; now: string } & ({ transactionId: string } | { ruleId: string }),
